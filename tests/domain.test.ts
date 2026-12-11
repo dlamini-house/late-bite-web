@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  seed,
+  seed as liveSeed,
   add,
   evaluate,
   profile,
@@ -11,6 +11,8 @@ import {
   operation,
   csv,
 } from "../lib/domain";
+// Domain tests run on the fixed 11 Dec 2026 test clock (22:10 SAST).
+const seed = () => Object.assign(liveSeed(), { testClock: true });
 const line = (i: number) => ({ id: "i" + i, qty: 1, note: "", option: "" });
 function ready() {
   const s = seed();
@@ -269,4 +271,21 @@ test("order numbers are short, sequential and unique", () => {
   const second = nextRef(s);
   assert.equal(+second.slice(3), +first.slice(3) + 1);
   assert.equal(new Set(s.attempts.map((a) => a.ref)).size, s.attempts.length);
+});
+
+import { realClock, clockFor, calendar as cal } from "../lib/domain";
+test("the live app follows real SAST time unless the test clock is on", () => {
+  const s = liveSeed();
+  assert.equal(s.testClock, false);
+  assert.equal(clockFor(s), realClock);
+  const expected = cal(new Date()).open;
+  assert.equal(!evaluate(s).closed, expected);
+  s.testClock = true;
+  s.clock = 1330;
+  assert.equal(evaluate(s).closed, "");
+  s.clock = 1260; // 21:00
+  assert.match(evaluate(s).closed, /22:00/);
+  // 12:57 SAST on 11 Dec is closed.
+  assert.equal(cal(new Date("2026-12-11T10:57:00Z")).open, false);
+  assert.equal(cal(new Date("2026-12-11T20:10:00Z")).open, true);
 });

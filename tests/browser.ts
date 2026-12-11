@@ -28,6 +28,19 @@ async function main() {
     await click("Lwazi Mokoena");
     await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.waitForURL("**/order");
+    // By default the site follows real SAST time.
+    await visit("/");
+    const local = (new Date().getUTCHours() + 2) % 24;
+    const openNow = local >= 22 || local < 6;
+    await p
+      .locator(".eyebrow", { hasText: openNow ? "Open now" : "Closed" })
+      .waitFor();
+    await p.screenshot({ path: "test-results/home-real-time.png" });
+    // The journey below uses the 22:10 test clock so it runs at any hour.
+    await p.getByLabel("Clock").selectOption("1330");
+    await p.locator(".test-on").waitFor();
+    await p.locator(".eyebrow", { hasText: "Open now" }).waitFor();
+    await p.screenshot({ path: "test-results/home-test-clock.png" });
     const owner = await p.context().newPage();
     await owner.goto(baseURL + "/admin");
     await owner.getByText("Cwenga Sokupa", { exact: true }).click();
