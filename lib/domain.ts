@@ -507,7 +507,7 @@ export function seed(): State {
       late: 3000,
       second: 1000,
       delay: 1,
-      priority: 1500,
+      priority: 4500,
       enabled: true,
       paused: false,
     },

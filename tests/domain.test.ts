@@ -48,7 +48,7 @@ test("single inexpensive snack, two branches, priority, rejection and removal", 
   add(s, line(1));
   add(s, line(6));
   s.priority = true;
-  assert.equal(q().total, 15800);
+  assert.equal(q().total, 18800);
   assert.equal(q().time, 1380);
   const before = structuredClone(s.cart);
   assert.throws(() => add(s, line(7)));

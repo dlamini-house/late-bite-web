@@ -23,7 +23,7 @@ Passwords are stored in the browser as a non-cryptographic demo hash. These publ
 
 KFC Brixton and McDonald's Auckland Park use the price lists Late Bite supplied on 11 December 2026 (lib/menus.ts). Prices are copied exactly. Where a price is missing or cut off on the list, the item or option shows Price TBC and cannot be ordered until the owner enters a price. Admin Menu has a Missing prices filter. KFC meals ask for a drink: Coke Zero is free and Coke, Fanta or Sprite adds R3,50. Stack House, Slice Society, Braai Corner and Wok After Dark remain fictional sample outlets. Partner status and brand-use permission are not confirmed.
 
-Delivery is R25 for slots before midnight and R30 from midnight.
+Delivery is R25 for slots before midnight and R30 from midnight. Priority Delivery adds R45 on top.
 
 Keep the test clock at 22:10 SAST. Pick menu items and a residence, confirm checkout, then choose Place test order. Paystack is disconnected. The owner sees a new ticket, accepts it, assigns a rider and moves it through delivery. Keep the customer receipt open to see the updates. The owner can manage exceptions, stock, timing, fees, riders and CSV exports. Reset demo restores sample data.
 
