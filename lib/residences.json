@@ -1,0 +1,178 @@
+[
+  {
+    "id": "r0",
+    "name": "Twickenham",
+    "address": "35 Twickenham Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r1",
+    "name": "Horizon Heights",
+    "address": "39 Twickenham Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r2",
+    "name": "Kokgae Student Accommodation",
+    "address": "44 Twickenham Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r3",
+    "name": "Kokgae Student Accommodation",
+    "address": "88 Twickenham Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r4",
+    "name": "Lux Student Accommodations",
+    "address": "68 Twickenham Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r5",
+    "name": "Richmond Central",
+    "address": "42 Richmond Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r6",
+    "name": "Richmond Corner",
+    "address": "56 Richmond Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r7",
+    "name": "Kingsway Place",
+    "address": "68 Richmond Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r8",
+    "name": "Sophiatown",
+    "address": "Richmond Ave",
+    "campus": false,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r9",
+    "name": "The Campus Luxury Student Accommodation",
+    "address": "21 Streatly",
+    "campus": false,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r10",
+    "name": "21 Lothbury Ave",
+    "address": "21 Lothbury Ave",
+    "campus": false,
+    "active": true,
+    "verify": false
+  },
+  {
+    "id": "r11",
+    "name": "Karibu Jamil (KJ)",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r12",
+    "name": "Lebone",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r13",
+    "name": "Magnolia",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r14",
+    "name": "Maqhawe",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r15",
+    "name": "Moshate Heights",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r16",
+    "name": "Oppirief",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r17",
+    "name": "Thomas Sankara",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r18",
+    "name": "Impumelelo",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r19",
+    "name": "Gloucester",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r20",
+    "name": "Faranani",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  },
+  {
+    "id": "r21",
+    "name": "Cornerstone",
+    "address": null,
+    "campus": true,
+    "active": true,
+    "verify": true
+  }
+]

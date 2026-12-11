@@ -1,1 +1,1047 @@
-export default function App(){return <main>Late Bite · Prototype</main>}
+"use client";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  ReactNode,
+} from "react";
+import {
+  ArrowRight,
+  ShoppingBag,
+  UserRound,
+  MapPin,
+  ChevronDown,
+  Clock3,
+  ClipboardList,
+  Bike,
+  Building2,
+  X,
+  Menu as MenuIcon,
+  Plus,
+  Minus,
+  ArrowUpRight,
+} from "lucide-react";
+import {
+  State,
+  repository,
+  key,
+  seed,
+  profile,
+  evaluate,
+  money,
+  hm,
+  locationName,
+  dated,
+  add,
+  MenuItem,
+  Quote,
+  begin,
+  simulator,
+  Order,
+  valid,
+  CustomerProfile,
+} from "../lib/domain";
+import Admin from "./owner";
+type Session = {
+  s: State;
+  path: string;
+  save: (fn: (d: State) => void, to?: string, message?: string) => void;
+  choose: () => void;
+};
+export const Context = createContext<Session>(null!);
+export const useDemo = () => useContext(Context);
+export const go = (path: string) => location.assign(path);
+export function Link({
+  to,
+  children,
+  kind = "primary",
+}: {
+  to: string;
+  children: ReactNode;
+  kind?: string;
+}) {
+  return (
+    <a className={"btn " + kind} href={to}>
+      {children}
+      <ArrowRight size={20} />
+    </a>
+  );
+}
+export function reset() {
+  if (confirm("Discard all demo changes in this browser?")) {
+    repository.save(seed());
+    go("/");
+  }
+}
+export default function App() {
+  const [s, set] = useState<State>(),
+    [msg, say] = useState(""),
+    [bad, fail] = useState(false),
+    [nav, toggle] = useState(false),
+    [search, find] = useState("");
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    function read() {
+      try {
+        const next = repository.load();
+        set(next);
+      } catch {
+        fail(true);
+      }
+    }
+    read();
+    function sync() {
+      read();
+      if (location.pathname === "/checkout")
+        say("Demo updated. Review the latest items, slot and charges.");
+    }
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", read);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", read);
+    };
+  }, []);
+  if (bad)
+    return <button onClick={reset}>Cannot read demo data. Reset demo</button>;
+  if (!s) return <main aria-live="polite">Loading Late Bite…</main>;
+  const path = location.pathname,
+    p = profile(s),
+    { closed } = evaluate(s),
+    count = s.cart.reduce((n, x) => n + x.qty, 0);
+  function save(fn: (d: State) => void, to?: string, message = "") {
+    try {
+      const d = repository.load();
+      if (JSON.stringify(s) !== JSON.stringify(d)) {
+        set(d);
+        throw Error("Demo data changed. Review and try again.");
+      }
+      const old = evaluate(d).quote;
+      fn(d);
+      if (
+        d.cart.length &&
+        path.startsWith("/admin") &&
+        JSON.stringify(old) !== JSON.stringify(evaluate(d).quote)
+      )
+        d.changed = true;
+      if (!d.cart.length) d.changed = false;
+      repository.save(d);
+      set(d);
+      say(message);
+      if (to) go(to);
+    } catch (e) {
+      say((e as Error).message);
+    }
+  }
+  const choose = () => (p ? modal.current?.showModal() : go("/sign-in"));
+  const matches = s.residences.filter(
+    (r) =>
+      r.active && locationName(r).toLowerCase().includes(search.toLowerCase()),
+  );
+  const links = [
+    ["/", "Home"],
+    ["/order", "Menu"],
+    ["/snacks", "Snacks"],
+    ["/account/orders", "My orders"],
+    ["/help", "Help"],
+  ];
+  return (
+    <Context.Provider value={{ s, path, save, choose }}>
+      <div className="bar">
+        <div className="wrap flex items-center justify-between gap-2">
+          <span>Prototype — no real orders or payments</span>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-1">
+              <Clock3 size={15} />
+              <span className="wide">Demo clock</span>
+              <select
+                aria-label="Demo clock"
+                value={s.clock}
+                onChange={(e) =>
+                  save((d) => {
+                    d.clock = +e.target.value;
+                    if (d.cart.length) d.changed = true;
+                  })
+                }
+              >
+                {[1260, 1320, 1330, 1395, 1440, 1560, 1740, 1799, 1800].map(
+                  (n) => (
+                    <option key={n} value={n}>
+                      {hm(n)} SAST
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <a href="/admin">
+              Owner demo <ArrowUpRight size={14} />
+            </a>
+          </div>
+        </div>
+      </div>
+      <header>
+        <div className="wrap flex items-center justify-between gap-3">
+          <a href="/" className="logo">
+            <img src="/logo.png" alt="Late Bite" />
+          </a>
+          <nav className={nav ? "show" : ""}>
+            {links.map(([url, name]) => (
+              <a key={url} href={url} className={path === url ? "active" : ""}>
+                {name}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-4">
+            <a aria-label="Account" href="/account">
+              <UserRound />
+              <span className="wide">{p ? "Account" : "Sign in"}</span>
+            </a>
+            <a className="btn dark" href="/cart">
+              <ShoppingBag size={19} />
+              Bag ({count})
+            </a>
+            <button
+              className="mobile"
+              aria-label="Navigation"
+              aria-expanded={nav}
+              onClick={() => toggle(!nav)}
+            >
+              {nav ? <X /> : <MenuIcon />}
+            </button>
+          </div>
+        </div>
+      </header>
+      {msg && (
+        <button role="alert" className="toast" onClick={() => say("")}>
+          {msg}
+          <X size={18} />
+        </button>
+      )}
+      <dialog ref={modal} aria-label="Choose residence">
+        <div className="row">
+          <h2>Your residence</h2>
+          <button aria-label="Close" onClick={() => modal.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p>Auckland Park · Building entrance only</p>
+        <input
+          aria-label="Search residences"
+          placeholder="Search name or address"
+          value={search}
+          onChange={(e) => find(e.target.value)}
+        />
+        {!matches.length && (
+          <p>No matching residences. Try a shorter search.</p>
+        )}
+        {[false, true].map((c) => (
+          <section key={String(c)}>
+            <h3>{c ? "On campus" : "Off campus"}</h3>
+            {matches
+              .filter((r) => r.campus === c)
+              .map((r) => (
+                <button
+                  className="stop"
+                  key={r.id}
+                  onClick={() => {
+                    save((d) => {
+                      profile(d).residence = r.id;
+                    });
+                    modal.current?.close();
+                    find("");
+                  }}
+                >
+                  {locationName(r)}
+                </button>
+              ))}
+          </section>
+        ))}
+      </dialog>
+      {path === "/" ? (
+        <Home />
+      ) : (
+        <main className="wrap page">
+          {closed && !path.startsWith("/admin") && (
+            <p className="notice">
+              {closed} · You can still browse and track orders.
+            </p>
+          )}
+          <Routes />
+        </main>
+      )}
+      <footer>
+        <div className="wrap flex flex-wrap items-center justify-between gap-4">
+          <b>Late Bite © 2026</b>
+          <a href="/help">Help</a>
+          <a href="/policies/delivery">Delivery</a>
+          <a href="/policies/refunds">Refunds</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <button onClick={reset}>Reset demo</button>
+        </div>
+      </footer>
+    </Context.Provider>
+  );
+}
+function ResidenceButton() {
+  const { s, choose } = useDemo();
+  return (
+    <button className="res" onClick={choose}>
+      <MapPin size={22} />
+      <span>
+        {locationName(
+          s.residences.find((r) => r.active && r.id === profile(s)?.residence),
+        )}
+      </span>
+      <ChevronDown size={19} />
+    </button>
+  );
+}
+function Home() {
+  const { s } = useDemo(),
+    { closed } = evaluate(s);
+  return (
+    <main>
+      <section className="wrap hero">
+        <div className="intro">
+          <div className="eyebrow">
+            <i className={closed ? "off" : ""} />
+            {closed ? "Closed" : "Open now"} <em /> 22:00 – 06:00 SAST
+          </div>
+          <h1>
+            Late night.
+            <br />
+            <span>Big bites.</span>
+          </h1>
+          <p>
+            Meals and snacks delivered to your residence entrance in Auckland
+            Park.
+          </p>
+          <div className="actions">
+            <ResidenceButton />
+            <Link to="/order">Start order</Link>
+          </div>
+          {closed && <b>{closed}</b>}
+        </div>
+        <img
+          src="/night.svg"
+          className="art"
+          alt="A courier riding across the city under a crescent moon"
+        />
+      </section>
+      <section className="how">
+        <div className="wrap steps">
+          <h2>
+            How it <br />
+            works<span>.</span>
+          </h2>
+          {[
+            [
+              ClipboardList,
+              "Pick your bites",
+              "Mix up to two restaurants and add snacks.",
+            ],
+            [
+              Bike,
+              "Choose a slot",
+              "Select an available delivery time for tonight.",
+            ],
+            [Building2, "Meet outside", "Collect at your residence entrance."],
+          ].map(([Icon, title, copy], i) => (
+            <div key={i}>
+              <Icon size={36} strokeWidth={1.8} />
+              <h3>{String(title)}</h3>
+              <p>{String(copy)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}
+const info: Record<string, string[]> = {
+  "/help": [
+    "Help",
+    "Where do you deliver?",
+    "Choose a listed Auckland Park residence. Meet your rider at the entrance.",
+    "How does it work?",
+    "Late Bite buys and collects your selections. Track progress in My orders. Priority gives preferential handling within your slot without an earlier delivery guarantee.",
+    "Need help with an order?",
+    "Support contact details are pending client approval. This demo sends no messages.",
+  ],
+  "/policies/delivery": [
+    "Delivery",
+    "Tonight only",
+    "Order between 22:00 and 06:00 SAST while slots remain. A second restaurant adds a fee and requires a later slot. Drop-off is at the building entrance.",
+  ],
+  "/policies/refunds": [
+    "Refunds",
+    "Cancellation and refunds",
+    "Cancellation and refund decisions are separate. No automatic refunds or substitutions are promised. No funds move in this demo.",
+  ],
+  "/privacy": [
+    "Privacy",
+    "Browser data",
+    "Use fictional details only. This browser stores profiles and orders, visible to anyone using this demo. Reset demo to erase changes.",
+  ],
+  "/terms": [
+    "Terms",
+    "Prototype use",
+    "No restaurant partnerships, live orders or payments. Menus and charges are examples only.",
+  ],
+};
+function Routes() {
+  const { path, s } = useDemo();
+  if (path.startsWith("/admin")) return <Admin />;
+  if (path === "/order" || path === "/snacks") return <Menu />;
+  if (path === "/cart" || path === "/checkout") return <Basket />;
+  if (path === "/checkout/demo-payment") return <Payment />;
+  if (path.startsWith("/orders/")) {
+    const o = s.orders.find(
+      (x) => x.ref === path.split("/")[2] && x.person.id === s.user,
+    );
+    return o ? (
+      <Receipt o={o} />
+    ) : (
+      <Link to="/account/orders">Find my orders</Link>
+    );
+  }
+  if (info[path])
+    return (
+      <section className="panel">
+        {info[path].map((t, i) =>
+          i === 0 ? (
+            <h1 key={i}>{t}</h1>
+          ) : i % 2 ? (
+            <h3 key={i}>{t}</h3>
+          ) : (
+            <p key={i}>{t}</p>
+          ),
+        )}
+        <small>Draft · Final wording pending client approval</small>
+        <Link to="/order">Browse menu</Link>
+      </section>
+    );
+  return <Account />;
+}
+
+function Menu() {
+  const { s, path, save } = useDemo(),
+    snacks = path === "/snacks";
+  const [query, set] = useState(""),
+    [cat, filter] = useState(""),
+    [branch, pick] = useState("");
+  const outlets = snacks
+    ? [{ id: "", name: "Late Bite snacks", active: true }]
+    : s.restaurants.filter((b) => !branch || branch === b.id);
+  const all = s.items.filter((i) => outlets.some((b) => b.id === i.branch)),
+    list = all.filter(
+      (i) =>
+        (!cat || cat === i.category) &&
+        [
+          i.name,
+          i.description,
+          i.category,
+          outlets.find((b) => b.id === i.branch)?.name,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    );
+  const { quote, two } = evaluate(s);
+  return (
+    <div className={s.simple ? "simple" : ""}>
+      <div className="row">
+        <h1>{snacks ? "Snacks" : "Tonight’s menu"}</h1>
+        <button
+          className="btn"
+          aria-pressed={s.simple}
+          onClick={() =>
+            save((d) => {
+              d.simple = !d.simple;
+            })
+          }
+        >
+          {s.simple ? "Standard view" : "Simplified view"}
+        </button>
+      </div>
+      <p>Demo menu · Fictional outlets · Up to two restaurants plus snacks</p>
+      <div className="grid gap-3 md:grid-cols-3">
+        <input
+          aria-label="Search menu"
+          placeholder="Search menu"
+          value={query}
+          onChange={(e) => set(e.target.value)}
+        />
+        {!snacks && (
+          <select
+            aria-label="Restaurant"
+            value={branch}
+            onChange={(e) => {
+              pick(e.target.value);
+              filter("");
+            }}
+          >
+            <option value="">All restaurants</option>
+            {s.restaurants.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="Category"
+          value={cat}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">All categories</option>
+          {[...new Set(all.map((i) => i.category))].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </div>
+      {!list.length && <p>No matches. Try a different search or category.</p>}
+      {outlets.map(
+        (b) =>
+          list.some((i) => i.branch === b.id) && (
+            <section key={b.id}>
+              <h2 className="stripe">
+                {b.name} {!b.active && " · Closed"}
+              </h2>
+              {list
+                .filter((i) => i.branch === b.id)
+                .map((i) => (
+                  <Product key={i.id} i={i} open={b.active} />
+                ))}
+            </section>
+          ),
+      )}
+      <div className="dock">
+        <a href={snacks ? "/order" : "/snacks"}>
+          {snacks ? "View menu" : "Add snacks"}
+        </a>
+        {two && <small>+{money(s.fees.second)} · Later slot</small>}
+        <Link to="/cart">View bag · {money(quote.subtotal)}</Link>
+      </div>
+    </div>
+  );
+}
+function Product({ i, open }: { i: MenuItem; open: boolean }) {
+  const { save, s } = useDemo(),
+    [option, pick] = useState(i.options[0]?.name || ""),
+    [note, set] = useState(""),
+    [qty, num] = useState(1);
+  const count = s.cart
+    .filter((l) => l.id === i.id)
+    .reduce((a, l) => a + l.qty, 0);
+  return (
+    <article className="product">
+      <div>
+        <small>{i.category}</small>
+        <h3>{i.name}</h3>
+        <p>{i.description}</p>
+        {open && i.active && (
+          <div className="flex gap-3 items-center flex-wrap">
+            {i.options.length > 0 && (
+              <select
+                aria-label={i.name + " size"}
+                value={option}
+                onChange={(e) => pick(e.target.value)}
+              >
+                {i.options.map((o) => (
+                  <option value={o.name} key={o.name}>
+                    {o.name} {o.extra ? "+" + money(o.extra) : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+            <details>
+              <summary>Options & notes</summary>
+              <input
+                aria-label="Item note"
+                maxLength={120}
+                placeholder="Optional note"
+                value={note}
+                onChange={(e) => set(e.target.value)}
+              />
+              <label>
+                Quantity
+                <input
+                  type="number"
+                  min="1"
+                  max="99"
+                  value={qty}
+                  onChange={(e) => num(+e.target.value)}
+                />
+              </label>
+            </details>
+          </div>
+        )}
+      </div>
+      <div className="price">
+        <b>
+          {money(
+            (i.price + (i.options.find((x) => x.name === option)?.extra || 0)) *
+              qty,
+          )}
+        </b>
+        <button
+          disabled={!i.active || !open || qty < 1 || qty > 99}
+          className="btn primary"
+          onClick={() => save((d) => add(d, { id: i.id, qty, note, option }))}
+        >
+          {!open ? (
+            "Closed"
+          ) : !i.active ? (
+            "Sold out"
+          ) : (
+            <>
+              <Plus size={17} /> Add
+            </>
+          )}
+        </button>
+        {count > 0 && <small aria-live="polite">{count} in bag</small>}
+      </div>
+    </article>
+  );
+}
+export function Totals({ q }: { q: Quote }) {
+  return (
+    <section>
+      {[
+        ["Subtotal", q.subtotal],
+        ["Delivery", q.base],
+        ["Second restaurant", q.second],
+        ["Priority", q.extra],
+        ["Total", q.total],
+      ].map(([label, n]) => (
+        <div className="row cost" key={label}>
+          {label}
+          <b>
+            {!q.slot && ["Delivery", "Total"].includes(String(label))
+              ? "Awaiting slot"
+              : money(+n)}
+          </b>
+        </div>
+      ))}
+    </section>
+  );
+}
+function Contact() {
+  const { s, save } = useDemo(),
+    p = profile(s);
+  return (
+    <div className="stack">
+      <small>Fictional details only · Saved in this browser</small>
+      {(["name", "email", "phone", "instructions"] as const).map((k) => (
+        <label key={k}>
+          {
+            {
+              name: "Full name",
+              email: "Email",
+              phone: "SA mobile number",
+              instructions: "Entrance instructions (optional)",
+            }[k]
+          }
+          <input
+            type={k === "email" ? "email" : "text"}
+            value={p[k]}
+            maxLength={120}
+            onChange={(e) =>
+              save((d) => {
+                if (
+                  k === "email" &&
+                  d.people.some(
+                    (x) =>
+                      x.id !== d.user &&
+                      x.email.toLowerCase() === e.target.value.toLowerCase(),
+                  )
+                )
+                  throw Error("That demo email belongs to another profile.");
+                profile(d)[k] = e.target.value;
+              })
+            }
+          />
+        </label>
+      ))}
+      <ResidenceButton />
+    </div>
+  );
+}
+function Basket() {
+  const { s, save, path } = useDemo(),
+    checkout = path === "/checkout",
+    { quote: q, error, slots, two } = evaluate(s);
+  if (!s.cart.length)
+    return (
+      <>
+        <h1>Your bag is empty</h1>
+        <Link to="/order">Browse menu</Link>
+      </>
+    );
+  if (!profile(s)) return <Link to="/sign-in">Sign in to continue</Link>;
+  return (
+    <>
+      <h1>{checkout ? "Checkout" : "Your bag"}</h1>
+      {(s.changed || (s.chosen && q.slot !== s.chosen)) && (
+        <p className="notice">
+          Your delivery or menu details changed. Review the latest items, slot
+          and charges before confirming.
+        </p>
+      )}
+      <div className="columns">
+        <section>
+          {q.lines.map((l, i) => (
+            <div key={i} className="product">
+              <div>
+                <small>{l.outlet}</small>
+                <h3>
+                  {l.name} {l.option}
+                </h3>
+                {l.note}
+                {!l.available && <b> · Unavailable</b>}
+                <div className="flex gap-3 items-center">
+                  <button
+                    aria-label="Decrease"
+                    className="btn"
+                    onClick={() =>
+                      save((d) => {
+                        if (!--d.cart[i].qty) d.cart.splice(i, 1);
+                      })
+                    }
+                  >
+                    <Minus />
+                  </button>
+                  {l.qty}
+                  <button
+                    aria-label="Increase"
+                    className="btn"
+                    disabled={!l.available}
+                    onClick={() =>
+                      save((d) => add(d, { ...d.cart[i], qty: 1 }))
+                    }
+                  >
+                    <Plus />
+                  </button>
+                </div>
+              </div>
+              <b>{money(l.qty * l.unit)}</b>
+            </div>
+          ))}
+          <div className="row">
+            <a href="/order">Edit menu choices</a>
+            <a href="/snacks">Add snacks</a>
+          </div>
+          {checkout && (
+            <>
+              <h2>Contact & entrance</h2>
+              <Contact />
+            </>
+          )}
+        </section>
+        <section className="panel">
+          <h2>Delivery</h2>
+          {!checkout && <ResidenceButton />}
+          {two && (
+            <p className="notice">
+              Two restaurants add {money(s.fees.second)} and require a later
+              slot.
+            </p>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.priority}
+              disabled={!s.fees.enabled && !s.priority}
+              onChange={() =>
+                save((d) => {
+                  d.priority = !d.priority;
+                })
+              }
+            />
+            Priority delivery +{money(s.fees.priority)}
+          </label>
+          <small>
+            Preferential handling within your slot. No earlier arrival
+            guaranteed.
+          </small>
+          <label>
+            Delivery slot · SAST
+            <select
+              value={q.slot}
+              onChange={(e) =>
+                save((d) => {
+                  d.chosen = e.target.value;
+                })
+              }
+            >
+              {!q.slot && <option value="">No slots available</option>}
+              {slots.map((x) => (
+                <option key={x.id} disabled={!!x.reason} value={x.id}>
+                  {dated(q.night, x.time)} ·{" "}
+                  {x.reason || "Cutoff " + hm(x.time - x.cutoff)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Totals q={q} />
+          {error &&
+            (checkout || !q.slot || q.lines.some((l) => !l.available)) && (
+              <p role="alert">{error}</p>
+            )}
+          {checkout ? (
+            <button
+              className="btn primary"
+              disabled={!!error}
+              onClick={() => {
+                const ref =
+                  "LB-" + crypto.randomUUID().slice(0, 8).toUpperCase();
+                save((d) => {
+                  begin(d, q, ref);
+                  d.changed = false;
+                }, "/checkout/demo-payment?ref=" + ref);
+              }}
+            >
+              Confirm & review payment <ArrowRight />
+            </button>
+          ) : (
+            <Link to="/checkout">Checkout</Link>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+function Payment() {
+  const { s, save } = useDemo(),
+    a = s.attempts.find(
+      (x) =>
+        x.ref === new URLSearchParams(location.search).get("ref") &&
+        x.quote.person.id === s.user,
+    );
+  if (!a) return <Link to="/checkout">Return to checkout</Link>;
+  return (
+    <section className="panel">
+      <h1>Demo payment</h1>
+      <b>
+        {a.ref} · {a.status}
+      </b>
+      <p>No card or money required. Capacity is booked only on success.</p>
+      <Totals q={a.quote} />
+      {a.status === "Pending" &&
+        (["Paid", "Failed", "Abandoned"] as const).map((result) => (
+          <button
+            key={result}
+            className={"btn " + (result === "Paid" ? "primary" : "")}
+            onClick={(e) => {
+              e.currentTarget.disabled = true;
+              save(
+                (d) => simulator.finish(d, a.ref, result),
+                result === "Paid" ? "/orders/" + a.ref : undefined,
+              );
+            }}
+          >
+            {result === "Paid"
+              ? "Simulate success"
+              : result === "Failed"
+                ? "Simulate failure"
+                : "Abandon payment"}
+          </button>
+        ))}
+      {a.status === "Paid" ? (
+        <Link to={"/orders/" + a.ref}>View order</Link>
+      ) : (
+        <Link kind="dark" to="/checkout">
+          Review or retry checkout
+        </Link>
+      )}
+    </section>
+  );
+}
+export function Receipt({ o }: { o: Order }) {
+  return (
+    <section className="panel">
+      <h2>
+        {o.ref} · {o.status}
+      </h2>
+      <b>
+        Paid · {dated(o.night, o.time)} SAST ·{" "}
+        {o.priority ? "Priority" : "Standard"}
+      </b>
+      <p>
+        {locationName(o.stop)} · Entrance
+        <br />
+        {o.person.instructions}
+      </p>
+      {o.events.map((e, i) => (
+        <div key={i} className="row cost">
+          <b>{e.text}</b>
+          {new Date(e.at).toLocaleTimeString("en-GB", {
+            timeZone: "Africa/Johannesburg",
+          })}
+        </div>
+      ))}
+      <h3>Order details</h3>
+      {o.lines.map((l, i) => (
+        <div key={i}>
+          {l.qty} × {l.name} {l.option} · {money(l.unit * l.qty)}
+          <small>
+            {" "}
+            {l.outlet} {l.note}
+          </small>
+        </div>
+      ))}
+      <Totals q={o} />
+      <b>
+        Refund · {o.refund.state} {money(o.refund.amount)}
+      </b>
+    </section>
+  );
+}
+
+export function History({
+  id,
+  admin = false,
+}: {
+  id: string;
+  admin?: boolean;
+}) {
+  const { s } = useDemo(),
+    orders = s.orders.filter((o) => o.person.id === id);
+  return (
+    <section>
+      {!orders.length && <p>No orders yet.</p>}
+      {orders.map((o) => (
+        <a
+          key={o.ref}
+          className="row product"
+          href={(admin ? "/admin" : "") + "/orders/" + o.ref}
+        >
+          <b>
+            {o.ref} · {o.status}
+          </b>
+          {dated(o.night, o.time)} · {money(o.total)}
+          <ArrowRight />
+        </a>
+      ))}
+    </section>
+  );
+}
+function Account() {
+  const { s, save, path } = useDemo(),
+    p = profile(s),
+    register = path === "/register",
+    forgot = path === "/forgot-password",
+    [sent, set] = useState(false);
+  if (p && path === "/account/orders")
+    return (
+      <>
+        <h1>My orders</h1>
+        <History id={s.user} />
+        <Link to="/order">Start order</Link>
+      </>
+    );
+  if (p && path === "/account")
+    return (
+      <section className="panel">
+        <h1>My account</h1>
+        <p>Simulated identity · No secure login</p>
+        <Contact />
+        {!valid(p) && <p>Enter valid contact details before checkout.</p>}
+        <Link to="/account/orders">My orders</Link>
+        <button
+          className="btn"
+          onClick={() =>
+            save((d) => {
+              d.user = "";
+              d.cart = [];
+              d.chosen = "";
+              d.priority = false;
+            }, "/sign-in")
+          }
+        >
+          Sign out and clear bag
+        </button>
+      </section>
+    );
+  return (
+    <form
+      className="panel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget),
+          email = String(f.get("email")).trim().toLowerCase();
+        if (forgot) {
+          set(true);
+          return;
+        }
+        save((d) => {
+          let who = d.people.find((x) => x.email.toLowerCase() === email);
+          if (register) {
+            if (who) throw Error("Demo profile exists. Sign in instead.");
+            const user: CustomerProfile = {
+              id: crypto.randomUUID(),
+              name: String(f.get("name")),
+              phone: String(f.get("phone")),
+              email,
+              residence: "",
+              instructions: "",
+            };
+            if (!valid(user))
+              throw Error("Check your name, email and SA mobile number.");
+            d.people.push(user);
+            who = user;
+          }
+          if (!who) throw Error("No matching demo profile. Register first.");
+          d.user = who.id;
+        }, "/account");
+      }}
+    >
+      <h1>{forgot ? "Recovery" : register ? "Register" : "Sign in"}</h1>
+      <p>
+        Simulated access · Use fictional details only. No passwords or email
+        delivery.
+      </p>
+      {register && (
+        <>
+          <label>
+            Name
+            <input name="name" required />
+          </label>
+          <label>
+            SA mobile
+            <input name="phone" required />
+          </label>
+        </>
+      )}
+      <label>
+        Email
+        <input
+          name="email"
+          type="email"
+          required
+          defaultValue={register ? "" : "lwazi@example.com"}
+        />
+      </label>
+      <button className="btn primary">
+        {forgot
+          ? "Request recovery"
+          : register
+            ? "Create demo profile"
+            : "Sign in"}
+      </button>
+      {sent && (
+        <p role="status">
+          If an account exists, recovery would be requested. No email sent.
+        </p>
+      )}
+      <a href={register || forgot ? "/sign-in" : "/register"}>
+        {register || forgot ? "Sign in" : "Register"}
+      </a>
+      <a href="/forgot-password">Forgot password?</a>
+    </form>
+  );
+}
