@@ -15,7 +15,7 @@ Open http://localhost:3000. No keys required. The optional NEXT_TELEMETRY_DISABL
 
 Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, password student2027). The other sample customers use the same password. Each customer keeps a separate bag. New customers can create an account at /register, which asks for a residence, and reset a password at /forgot-password. The reset link appears in an on-screen demo inbox and works once within 30 minutes. No email is sent.
 
-Choose the Owner portal link to open /admin in another tab of this browser. Sign in as Late Bite Owner (owner@example.com, password owner2027) or the staff user Sipho Ops (ops@example.com, password staff2027). Staff cannot open Settings or Team. The owner can add admin users under Team, switch customers off under Customers, and add or edit stores, drivers, menu items, prices and drink choices.
+Choose the Owner portal link to open /admin in another tab of this browser. Sign in as the owner, Cwenga (owner@example.com, password owner2027) or the staff user Sipho Ops (ops@example.com, password staff2027). Staff cannot open Settings or Team. The owner can add admin users under Team, switch customers off under Customers, and add or edit stores, drivers, menu items, prices and drink choices.
 
 ## Delivery flow
 
