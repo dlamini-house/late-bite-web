@@ -1,0 +1,7 @@
+The client wants
+
+The menu will be Text only no images for food, (burgers ice-cream etc..)
+
+Client notes
+UI should have Sharp lines, they want a bold design that feels boxy,
+must be a mobile first design as most users will use on smarthpones.
