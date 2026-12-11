@@ -686,3 +686,150 @@ h2 {
     letter-spacing: 0.01em;
   }
 }
+
+.entry {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 7%;
+  padding-block: 48px;
+}
+.entry h1 {
+  font-size: clamp(56px, 7vw, 100px);
+  margin: 14px 0;
+}
+.entry h1 span {
+  color: var(--orange);
+}
+.entry section p {
+  max-width: 390px;
+  font-size: 18px;
+}
+.entry img {
+  max-width: 340px;
+  width: 90%;
+  margin-top: 18px;
+}
+.entry form {
+  box-shadow: 7px 7px var(--ink);
+  gap: 14px;
+}
+.roles,
+.counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--ink);
+}
+.roles button[aria-pressed="true"],
+.counts button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.persona,
+.ticket {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #c2bdb3;
+  width: 100%;
+  text-align: left;
+}
+.persona:hover {
+  background: #ffe2cb;
+}
+.persona span,
+.hint {
+  font-size: 13px;
+  font-weight: 600;
+}
+.entry legend {
+  font-weight: 850;
+  margin: 4px 0;
+}
+.counts {
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 25px;
+}
+.counts button {
+  padding: 14px;
+  flex-direction: column;
+  gap: 0;
+}
+.counts strong {
+  font: 900 44px "Barlow Condensed";
+  color: var(--orange);
+}
+.ticket {
+  padding: 24px 0;
+}
+.ticket h3 {
+  margin-top: 6px;
+}
+.ticket > div:last-child {
+  display: grid;
+  gap: 7px;
+}
+.tracking {
+  background: var(--ink);
+  padding: 18px;
+  color: var(--paper);
+}
+.tracking ol {
+  margin-top: 14px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  font-size: 14px;
+}
+.tracking li {
+  border-top: 3px solid #686560;
+  padding-top: 6px;
+  color: #ccc;
+}
+.tracking .done {
+  border-color: var(--orange);
+  color: white;
+}
+.tracking [aria-current] {
+  color: #ff955e;
+}
+@media (max-width: 760px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding-block: 28px;
+  }
+  .entry img,
+  .entry br {
+    display: none;
+  }
+  .entry h1 {
+    font-size: clamp(33px, 10vw, 54px);
+  }
+  .entry h1 br + span {
+    margin-left: 0;
+  }
+  .entry section p {
+    font-size: 15px;
+  }
+  .persona {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+  .persona span {
+    font-size: 12px;
+  }
+  .counts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ticket {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .ticket > div:last-child {
+    width: 100%;
+  }
+}

@@ -95,6 +95,10 @@ export type PaymentAttempt = {
   status: "Pending" | "Paid" | "Failed" | "Abandoned";
 };
 export type State = {
+  bags?: Record<
+    string,
+    Pick<State, "cart" | "chosen" | "priority" | "changed">
+  >;
   changed?: boolean;
   clock: number;
   people: CustomerProfile[];
@@ -388,16 +392,20 @@ export function csv(rows: unknown[][]) {
 }
 
 export function seed(): State {
-  const people = ["Lwazi Mokoena", "Anele Dube", "Neo Khumalo"].map(
-    (name, i) => ({
-      id: "u" + i,
-      name,
-      email: name.split(" ")[0].toLowerCase() + "@example.com",
-      phone: "071000000" + i,
-      residence: i ? "r" + i : "",
-      instructions: "",
-    }),
-  );
+  const people = [
+    "Lwazi Mokoena",
+    "Anele Dube",
+    "Neo Khumalo",
+    "Karabo Maseko",
+    "Zinhle Ndlovu",
+  ].map((name, i) => ({
+    id: "u" + i,
+    name,
+    email: name.split(" ")[0].toLowerCase() + "@example.com",
+    phone: "071000000" + i,
+    residence: i ? "r" + i : "",
+    instructions: "",
+  }));
   const s: State = {
     clock: 1330,
     people,
@@ -577,7 +585,7 @@ export function seed(): State {
     }
   }
   s.user = "u0";
-  profile(s).residence = "";
+  profile(s).residence = "r0";
   s.cart = [];
   s.chosen = "";
   s.seen = s.orders[0].ref;
@@ -587,17 +595,70 @@ export interface Repository {
   load(): State;
   save(s: State): void;
 }
+
 export const key = "late-bite-v1";
+export const sessionKey = "late-bite-session";
+export const ownerEmail = "owner@example.com";
+export function authenticate(
+  s: State,
+  email: string,
+  pin: string,
+  owner: boolean,
+) {
+  const address = email.toLowerCase().trim();
+  if (owner && address === ownerEmail && pin === "0600") return "owner";
+  const customer = s.people.find((p) => p.email.toLowerCase() === address);
+  if (!owner && customer && pin === "2210") return customer.id;
+  throw Error("Check your role, email and beta PIN.");
+}
+// A tab holds only its current identity. Operations and per-customer bags persist together.
 export const repository: Repository = {
   load() {
     const raw = localStorage.getItem(key);
     const s: State = raw ? JSON.parse(raw) : seed();
+    if (!s.bags)
+      s.bags = s.user
+        ? {
+            [s.user]: {
+              cart: s.cart,
+              chosen: s.chosen,
+              priority: s.priority,
+              changed: s.changed,
+            },
+          }
+        : {};
+    const id = sessionStorage.getItem(sessionKey) || "";
+    s.user = id === "owner" || s.people.some((p) => p.id === id) ? id : "";
+    const bag = s.bags[s.user];
+    s.cart = bag?.cart || [];
+    s.chosen = bag?.chosen || "";
+    s.priority = bag?.priority || false;
+    s.changed = bag?.changed || false;
     evaluate(s);
     if (!Array.isArray(s.orders) || !s.riders || !s.attempts)
       throw Error("Invalid data");
     return s;
   },
   save(s) {
-    localStorage.setItem(key, JSON.stringify(s));
+    const bags = { ...s.bags };
+    if (profile(s))
+      bags[s.user] = {
+        cart: s.cart,
+        chosen: s.chosen,
+        priority: s.priority,
+        changed: s.changed,
+      };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        ...s,
+        bags,
+        user: "",
+        cart: [],
+        chosen: "",
+        priority: false,
+        changed: false,
+      }),
+    );
   },
 };

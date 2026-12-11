@@ -124,3 +124,13 @@ test("failure and abandonment release, changed quotes, unavailable, paused and c
 });
 test("CSV escapes quotes, commas and spreadsheet formulas", () =>
   assert.equal(csv([[" =1", 'a,"b"']]), '"\' =1","a,""b"""'));
+
+import { authenticate } from "../lib/domain";
+test("beta sign-in separates roles and rejects invalid codes", () => {
+  const s = seed();
+  assert.equal(authenticate(s, "lwazi@example.com", "2210", false), "u0");
+  assert.equal(authenticate(s, "owner@example.com", "0600", true), "owner");
+  assert.throws(() => authenticate(s, "owner@example.com", "0600", false));
+  assert.throws(() => authenticate(s, "lwazi@example.com", "2210", true));
+  assert.throws(() => authenticate(s, "lwazi@example.com", "1111", false));
+});

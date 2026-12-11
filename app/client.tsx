@@ -26,7 +26,10 @@ import {
 import {
   State,
   repository,
-  key,
+  sessionKey,
+  ownerEmail,
+  authenticate,
+  stages,
   seed,
   profile,
   evaluate,
@@ -71,6 +74,7 @@ export function Link({
 }
 export function reset() {
   if (confirm("Discard all demo changes in this browser?")) {
+    sessionStorage.removeItem(sessionKey);
     repository.save(seed());
     go("/");
   }
@@ -128,13 +132,22 @@ export default function App() {
         d.changed = true;
       if (!d.cart.length) d.changed = false;
       repository.save(d);
-      set(d);
+      set(repository.load());
       say(message);
       if (to) go(to);
     } catch (e) {
       say((e as Error).message);
     }
   }
+  const owner = s.user === "owner",
+    admin = path.startsWith("/admin");
+  const login =
+    path === "/sign-in" ||
+    (admin && !owner) ||
+    (!p &&
+      !admin &&
+      !info[path] &&
+      !["/", "/register", "/forgot-password"].includes(path));
   const choose = () => (p ? modal.current?.showModal() : go("/sign-in"));
   const matches = s.residences.filter(
     (r) =>
@@ -151,11 +164,11 @@ export default function App() {
     <Context.Provider value={{ s, path, save, choose }}>
       <div className="bar">
         <div className="wrap flex items-center justify-between gap-2">
-          <span>Prototype — no real orders or payments</span>
+          <span>Beta · Test orders only · No charges</span>
           <div className="flex items-center gap-4">
             <label className="flex items-center gap-1">
               <Clock3 size={15} />
-              <span className="wide">Demo clock</span>
+              <span className="wide">Test clock</span>
               <select
                 aria-label="Demo clock"
                 value={s.clock}
@@ -175,8 +188,8 @@ export default function App() {
                 )}
               </select>
             </label>
-            <a href="/admin">
-              Owner demo <ArrowUpRight size={14} />
+            <a href="/admin" target="_blank" rel="noopener">
+              Owner portal <ArrowUpRight size={14} />
             </a>
           </div>
         </div>
@@ -186,31 +199,48 @@ export default function App() {
           <a href="/" className="logo">
             <img src="/logo.png" alt="Late Bite" />
           </a>
-          <nav className={nav ? "show" : ""}>
-            {links.map(([url, name]) => (
-              <a key={url} href={url} className={path === url ? "active" : ""}>
-                {name}
-              </a>
-            ))}
-          </nav>
-          <div className="flex items-center gap-4">
-            <a aria-label="Account" href="/account">
-              <UserRound />
-              <span className="wide">{p ? "Account" : "Sign in"}</span>
-            </a>
-            <a className="btn dark" href="/cart">
-              <ShoppingBag size={19} />
-              Bag ({count})
-            </a>
-            <button
-              className="mobile"
-              aria-label="Navigation"
-              aria-expanded={nav}
-              onClick={() => toggle(!nav)}
-            >
-              {nav ? <X /> : <MenuIcon />}
-            </button>
-          </div>
+          {owner && admin ? (
+            <>
+              <b>Operations</b>
+              <button className="btn dark" onClick={signOut}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <nav className={nav ? "show" : ""}>
+                {links.map(([url, name]) => (
+                  <a
+                    key={url}
+                    href={url}
+                    className={path === url ? "active" : ""}
+                  >
+                    {name}
+                  </a>
+                ))}
+              </nav>
+              <div className="flex items-center gap-4">
+                <a aria-label="Account" href={p ? "/account" : "/sign-in"}>
+                  <UserRound />
+                  <span className="wide">
+                    {p ? p.name.split(" ")[0] : "Sign in"}
+                  </span>
+                </a>
+                <a className="btn dark" href="/cart">
+                  <ShoppingBag size={19} />
+                  Bag ({count})
+                </a>
+                <button
+                  className="mobile"
+                  aria-label="Navigation"
+                  aria-expanded={nav}
+                  onClick={() => toggle(!nav)}
+                >
+                  {nav ? <X /> : <MenuIcon />}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
       {msg && (
@@ -259,7 +289,9 @@ export default function App() {
           </section>
         ))}
       </dialog>
-      {path === "/" ? (
+      {login ? (
+        <Login s={s} admin={admin} path={path} />
+      ) : path === "/" ? (
         <Home />
       ) : (
         <main className="wrap page">
@@ -403,7 +435,10 @@ function Routes() {
       (x) => x.ref === path.split("/")[2] && x.person.id === s.user,
     );
     return o ? (
-      <Receipt o={o} />
+      <>
+        <Receipt o={o} />
+        <Link to="/account/orders">My orders</Link>
+      </>
     ) : (
       <Link to="/account/orders">Find my orders</Link>
     );
@@ -825,11 +860,15 @@ function Payment() {
   if (!a) return <Link to="/checkout">Return to checkout</Link>;
   return (
     <section className="panel">
-      <h1>Demo payment</h1>
+      <small>Paystack · Simulation only</small>
+      <h1>Review payment</h1>
       <b>
         {a.ref} · {a.status}
       </b>
-      <p>No card or money required. Capacity is booked only on success.</p>
+      <p>
+        Place a test order to send it to the owner queue. No card details or
+        money are required.
+      </p>
       <Totals q={a.quote} />
       {a.status === "Pending" &&
         (["Paid", "Failed", "Abandoned"] as const).map((result) => (
@@ -838,6 +877,10 @@ function Payment() {
             className={"btn " + (result === "Paid" ? "primary" : "")}
             onClick={(e) => {
               e.currentTarget.disabled = true;
+              const button = e.currentTarget;
+              setTimeout(() => {
+                button.disabled = false;
+              }, 800);
               save(
                 (d) => simulator.finish(d, a.ref, result),
                 result === "Paid" ? "/orders/" + a.ref : undefined,
@@ -845,10 +888,10 @@ function Payment() {
             }}
           >
             {result === "Paid"
-              ? "Simulate success"
+              ? "Place test order · " + money(a.quote.total)
               : result === "Failed"
                 ? "Simulate failure"
-                : "Abandon payment"}
+                : "Cancel payment"}
           </button>
         ))}
       {a.status === "Paid" ? (
@@ -862,6 +905,9 @@ function Payment() {
   );
 }
 export function Receipt({ o }: { o: Order }) {
+  const { s } = useDemo();
+  const rider = s.riders.find((r) => r.id === o.rider);
+  const index = stages.findIndex((t) => t === o.status);
   return (
     <section className="panel">
       <h2>
@@ -876,6 +922,36 @@ export function Receipt({ o }: { o: Order }) {
         <br />
         {o.person.instructions}
       </p>
+      <div aria-live="polite" className="tracking">
+        <b>
+          {o.status === "Cancelled"
+            ? "Cancelled · " + o.reason
+            : [
+                "Order received. Waiting for acceptance.",
+                "Your food is being prepared.",
+                "Your rider is collecting your order.",
+                "Your order is on the way.",
+                "Meet your rider at the building entrance.",
+                "Delivery complete.",
+              ][index]}
+        </b>
+        {index >= 0 && (
+          <ol>
+            {stages.map((t, i) => (
+              <li
+                key={t}
+                className={i <= index ? "done" : ""}
+                aria-current={index === i ? "step" : undefined}
+              >
+                {i < index ? "✓ " : i + 1 + ". "}
+                {t}
+              </li>
+            ))}
+          </ol>
+        )}
+        {rider && <p>Rider · {rider.name}</p>}
+      </div>
+      <h3>Activity</h3>
       {o.events.map((e, i) => (
         <div key={i} className="row cost">
           <b>{e.text}</b>
@@ -948,22 +1024,12 @@ function Account() {
     return (
       <section className="panel">
         <h1>My account</h1>
-        <p>Simulated identity · No secure login</p>
+        <p>Beta profile · Saved in this browser · Customer PIN 2210</p>
         <Contact />
         {!valid(p) && <p>Enter valid contact details before checkout.</p>}
         <Link to="/account/orders">My orders</Link>
-        <button
-          className="btn"
-          onClick={() =>
-            save((d) => {
-              d.user = "";
-              d.cart = [];
-              d.chosen = "";
-              d.priority = false;
-            }, "/sign-in")
-          }
-        >
-          Sign out and clear bag
+        <button className="btn" onClick={signOut}>
+          Sign out
         </button>
       </section>
     );
@@ -981,6 +1047,7 @@ function Account() {
         save((d) => {
           let who = d.people.find((x) => x.email.toLowerCase() === email);
           if (register) {
+            if (email === ownerEmail) throw Error("Use a customer email.");
             if (who) throw Error("Demo profile exists. Sign in instead.");
             const user: CustomerProfile = {
               id: crypto.randomUUID(),
@@ -997,13 +1064,13 @@ function Account() {
           }
           if (!who) throw Error("No matching demo profile. Register first.");
           d.user = who.id;
+          sessionStorage.setItem(sessionKey, who.id);
         }, "/account");
       }}
     >
       <h1>{forgot ? "Recovery" : register ? "Register" : "Sign in"}</h1>
       <p>
-        Simulated access · Use fictional details only. No passwords or email
-        delivery.
+        Use fictional details only. Your beta PIN is 2210. No email is sent.
       </p>
       {register && (
         <>
@@ -1030,7 +1097,7 @@ function Account() {
         {forgot
           ? "Request recovery"
           : register
-            ? "Create demo profile"
+            ? "Create beta profile"
             : "Sign in"}
       </button>
       {sent && (
@@ -1043,5 +1110,125 @@ function Account() {
       </a>
       <a href="/forgot-password">Forgot password?</a>
     </form>
+  );
+}
+
+function signOut() {
+  sessionStorage.removeItem(sessionKey);
+  go("/sign-in");
+}
+function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
+  const [owner, role] = useState(admin),
+    [email, address] = useState(""),
+    [pin, code] = useState(""),
+    [error, warn] = useState("");
+  function change(value: boolean) {
+    role(value);
+    address("");
+    code("");
+    warn("");
+  }
+  return (
+    <main className="wrap entry">
+      <section>
+        <small>Auckland Park · Beta access</small>
+        <h1>
+          {owner ? "Owner" : "Customer"} <br />
+          sign in<span>.</span>
+        </h1>
+        <p>
+          {owner
+            ? "Receive orders, assign riders and manage tonight’s deliveries."
+            : "Order your favourites and follow your delivery to the entrance."}
+        </p>
+        <img src="/night.svg" alt="" />
+      </section>
+      <form
+        className="panel"
+        onSubmit={(e) => {
+          e.preventDefault();
+          try {
+            const id = authenticate(s, email, pin, owner);
+            sessionStorage.setItem(sessionKey, id);
+            go(
+              owner
+                ? admin
+                  ? path
+                  : "/admin"
+                : admin || path === "/sign-in"
+                  ? "/order"
+                  : location.pathname + location.search,
+            );
+          } catch (e) {
+            warn((e as Error).message);
+          }
+        }}
+      >
+        <div className="roles">
+          {["Customer", "Owner"].map((t, i) => (
+            <button
+              type="button"
+              key={t}
+              aria-pressed={owner === !!i}
+              onClick={() => change(!!i)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <label>
+          Email address
+          <input
+            required
+            type="email"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => address(e.target.value)}
+          />
+        </label>
+        <label>
+          Beta PIN
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            required
+            maxLength={4}
+            value={pin}
+            onChange={(e) => code(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="btn primary">
+          Sign in <ArrowRight />
+        </button>
+        <fieldset>
+          <legend>Test accounts · PIN {owner ? "0600" : "2210"}</legend>
+          {(owner
+            ? [{ name: "Late Bite Owner", email: ownerEmail }]
+            : s.people.slice(0, 5)
+          ).map((p) => (
+            <button
+              className="persona"
+              type="button"
+              key={p.email}
+              onClick={() => {
+                address(p.email);
+                code(owner ? "0600" : "2210");
+                warn("");
+              }}
+            >
+              <b>{p.name}</b>
+              <span>{p.email}</span>
+            </button>
+          ))}
+        </fieldset>
+        {!owner && <a href="/register">Create a beta profile</a>}
+        <p className="hint">
+          Select an account to fill in the form. Use fictional details only.
+          Orders sync between tabs in this browser.
+        </p>
+      </form>
+    </main>
   );
 }

@@ -36,7 +36,7 @@ export default function Admin() {
   return (
     <>
       <div className="row">
-        <h1>Owner demo</h1>
+        <h1>Order desk</h1>
         <button
           className="btn dark"
           onClick={() =>
@@ -49,8 +49,8 @@ export default function Admin() {
         </button>
       </div>
       <p>
-        Simulated access · Fictional data in this browser only · Settings
-        pending approval
+        Beta · Orders update across tabs in this browser. Settings are
+        provisional.
       </p>
       <div className="tabs">
         <a href="/admin">Overview</a>
@@ -65,7 +65,8 @@ export default function Admin() {
         ))}
       </div>
       {s.orders[0]?.ref !== s.seen && (
-        <button
+        <a
+          href={"/admin/orders/" + s.orders[0].ref}
           role="status"
           className="btn primary"
           onClick={() =>
@@ -74,13 +75,17 @@ export default function Admin() {
             })
           }
         >
-          New order · {s.orders[0].ref} · Dismiss
-        </button>
+          New order · {s.orders[0].ref} · Review order →
+        </a>
       )}
       {order ? (
         <Detail o={order} />
       ) : !page || page === "orders" ? (
-        <Queue />
+        page ? (
+          <Queue />
+        ) : (
+          <Desk />
+        )
       ) : page === "settings" ? (
         <Settings />
       ) : page === "customers" ? (
@@ -304,7 +309,10 @@ function Detail({ o }: { o: Order }) {
               className="btn primary"
               onClick={() => change((d, x) => operation(d, x, "advance"))}
             >
-              Move to {stages[stages.findIndex((t) => t === o.status) + 1]}
+              {o.status === "Received"
+                ? "Accept & prepare"
+                : "Move to " +
+                  stages[stages.findIndex((t) => t === o.status) + 1]}
             </button>
             <label>
               Issue or cancellation reason
@@ -768,5 +776,72 @@ function Manage({ page }: { page: string }) {
         </section>
       ))}
     </>
+  );
+}
+
+function Desk() {
+  const { s } = useDemo(),
+    [filter, set] = useState("Active");
+  const active = s.orders.filter((o) => !terminal(o));
+  const groups: Record<string, Order[]> = {
+    Active: active,
+    New: active.filter((o) => o.status === "Received"),
+    Unassigned: active.filter(
+      (o) => !s.riders.some((r) => r.active && r.id === o.rider),
+    ),
+    Delivered: s.orders.filter((o) => o.status === "Delivered"),
+  };
+  return (
+    <section>
+      <div className="counts">
+        {Object.entries(groups).map(([name, rows]) => (
+          <button
+            key={name}
+            aria-pressed={filter === name}
+            onClick={() => set(name)}
+          >
+            <span>{name}</span>
+            <strong>{rows.length}</strong>
+          </button>
+        ))}
+      </div>
+      <div className="row stripe">
+        <h2>{filter} orders</h2>
+        <a href="/admin/orders">All orders & CSV →</a>
+      </div>
+      {!groups[filter].length && (
+        <p>
+          No {filter.toLowerCase()} orders. New orders appear here
+          automatically.
+        </p>
+      )}
+      {groups[filter].map((o) => (
+        <article className="ticket" key={o.ref}>
+          <div>
+            <small>
+              {o.ref} · {hm(o.time)} SAST {o.priority && " · Priority"}
+            </small>
+            <h3>{o.person.name}</h3>
+            <p>{locationName(o.stop)} · Entrance</p>
+            {o.lines.map((l, i) => (
+              <div key={i}>
+                {l.qty} × {l.name} {l.option} · {l.outlet}
+              </div>
+            ))}
+          </div>
+          <div>
+            <b>
+              {o.status} · {money(o.total)}
+            </b>
+            <span>
+              {s.riders.find((r) => r.id === o.rider)?.name || "Unassigned"}
+            </span>
+            <a className="btn primary" href={"/admin/orders/" + o.ref}>
+              {o.status === "Received" ? "Review order" : "View order"} →
+            </a>
+          </div>
+        </article>
+      ))}
+    </section>
   );
 }
