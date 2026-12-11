@@ -13,7 +13,17 @@ Open http://localhost:3000. No keys required. The optional NEXT_TELEMETRY_DISABL
 
 ## Beta walkthrough
 
-Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, PIN 2210). The other sample customers use the same test PIN. Each customer keeps a separate bag. Choose the Owner portal link to open /admin in another tab of this browser. Choose Late Bite Owner (owner@example.com, PIN 0600). These publicly displayed test credentials simulate role selection. They provide no security.
+Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, password student2027). The other sample customers use the same password. Each customer keeps a separate bag. New customers can create an account at /register, which asks for a residence, and reset a password at /forgot-password. The reset link appears in an on-screen demo inbox and works once within 30 minutes. No email is sent.
+
+Choose the Owner portal link to open /admin in another tab of this browser. Sign in as Late Bite Owner (owner@example.com, password owner2027) or the staff user Sipho Ops (ops@example.com, password staff2027). Staff cannot open Settings or Team. The owner can add admin users under Team, switch customers off under Customers, and add or edit stores, drivers, menu items, prices and drink choices.
+
+Passwords are stored in the browser as a non-cryptographic demo hash. These publicly displayed test credentials simulate accounts and roles. They provide no security.
+
+## Menus
+
+KFC Brixton and McDonald's Auckland Park use the price lists Late Bite supplied on 11 December 2026 (lib/menus.ts). Prices are copied exactly. Where a price is missing or cut off on the list, the item or option shows Price TBC and cannot be ordered until the owner enters a price. Admin Menu has a Missing prices filter. KFC meals ask for a drink: Coke Zero is free and Coke, Fanta or Sprite adds R3,50. Stack House, Slice Society, Braai Corner and Wok After Dark remain fictional sample outlets. Partner status and brand-use permission are not confirmed.
+
+Delivery is R25 for slots before midnight and R30 from midnight.
 
 Keep the test clock at 22:10 SAST. Pick menu items and a residence, confirm checkout, then choose Place test order. Paystack is disconnected. The owner sees a new ticket, accepts it, assigns a rider and moves it through delivery. Keep the customer receipt open to see the updates. The owner can manage exceptions, stock, timing, fees, riders and CSV exports. Reset demo restores sample data.
 

@@ -27,8 +27,15 @@ import {
   State,
   repository,
   sessionKey,
-  ownerEmail,
   authenticate,
+  admin as staffAccount,
+  customerPassword,
+  ownerPassword,
+  staffPassword,
+  passwordProblem,
+  requestReset,
+  completeReset,
+  resetMinutes,
   stages,
   seed,
   profile,
@@ -39,12 +46,14 @@ import {
   dated,
   add,
   MenuItem,
+  drinkChoices,
   Quote,
   begin,
   simulator,
   Order,
   valid,
   CustomerProfile,
+  demoHash,
 } from "../lib/domain";
 import Admin from "./owner";
 type Session = {
@@ -139,7 +148,7 @@ export default function App() {
       say((e as Error).message);
     }
   }
-  const owner = s.user === "owner",
+  const owner = !!staffAccount(s),
     admin = path.startsWith("/admin");
   const login =
     path === "/sign-in" ||
@@ -147,7 +156,9 @@ export default function App() {
     (!p &&
       !admin &&
       !info[path] &&
-      !["/", "/register", "/forgot-password"].includes(path));
+      !["/", "/register", "/forgot-password", "/reset-password"].includes(
+        path,
+      ));
   const choose = () => (p ? modal.current?.showModal() : go("/sign-in"));
   const matches = s.residences.filter(
     (r) =>
@@ -502,7 +513,10 @@ function Menu() {
           {s.simple ? "Standard view" : "Simplified view"}
         </button>
       </div>
-      <p>Demo menu · Fictional outlets · Up to two restaurants plus snacks</p>
+      <p>
+        Beta menu · KFC Brixton and McDonald’s prices from Late Bite’s 11 Dec
+        lists · Other outlets are samples · Up to two restaurants plus snacks
+      </p>
       <div className="grid gap-3 md:grid-cols-3">
         <input
           aria-label="Search menu"
@@ -567,11 +581,16 @@ function Menu() {
 function Product({ i, open }: { i: MenuItem; open: boolean }) {
   const { save, s } = useDemo(),
     [option, pick] = useState(i.options[0]?.name || ""),
+    [drink, sip] = useState(""),
     [note, set] = useState(""),
     [qty, num] = useState(1);
   const count = s.cart
-    .filter((l) => l.id === i.id)
-    .reduce((a, l) => a + l.qty, 0);
+      .filter((l) => l.id === i.id)
+      .reduce((a, l) => a + l.qty, 0),
+    chosen = i.options.find((x) => x.name === option),
+    drinks = drinkChoices(i, option),
+    cup = drinks.find((x) => x.name === drink),
+    tbc = !!i.tbc || !!chosen?.tbc || !!cup?.tbc;
   return (
     <article className="product">
       <div>
@@ -588,7 +607,31 @@ function Product({ i, open }: { i: MenuItem; open: boolean }) {
               >
                 {i.options.map((o) => (
                   <option value={o.name} key={o.name}>
-                    {o.name} {o.extra ? "+" + money(o.extra) : ""}
+                    {o.name}{" "}
+                    {o.tbc
+                      ? "· Price TBC"
+                      : o.extra
+                        ? (o.extra > 0 ? "+" : "−") + money(Math.abs(o.extra))
+                        : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+            {drinks.length > 0 && (
+              <select
+                aria-label={i.name + " drink"}
+                value={drink}
+                onChange={(e) => sip(e.target.value)}
+              >
+                <option value="">Choose drink</option>
+                {drinks.map((o) => (
+                  <option value={o.name} key={o.name}>
+                    {o.name}{" "}
+                    {o.tbc
+                      ? "· Price TBC"
+                      : o.extra
+                        ? "+" + money(o.extra)
+                        : ""}
                   </option>
                 ))}
               </select>
@@ -618,20 +661,31 @@ function Product({ i, open }: { i: MenuItem; open: boolean }) {
       </div>
       <div className="price">
         <b>
-          {money(
-            (i.price + (i.options.find((x) => x.name === option)?.extra || 0)) *
-              qty,
-          )}
+          {tbc
+            ? "Price TBC"
+            : money((i.price + (chosen?.extra || 0) + (cup?.extra || 0)) * qty)}
         </b>
         <button
-          disabled={!i.active || !open || qty < 1 || qty > 99}
+          disabled={!i.active || !open || tbc || qty < 1 || qty > 99}
           className="btn primary"
-          onClick={() => save((d) => add(d, { id: i.id, qty, note, option }))}
+          onClick={() =>
+            save((d) =>
+              add(d, {
+                id: i.id,
+                qty,
+                note,
+                option,
+                ...(drinks.length ? { drink } : {}),
+              }),
+            )
+          }
         >
           {!open ? (
             "Closed"
           ) : !i.active ? (
             "Sold out"
+          ) : tbc ? (
+            "Unavailable"
           ) : (
             <>
               <Plus size={17} /> Add
@@ -735,6 +789,7 @@ function Basket() {
                 <small>{l.outlet}</small>
                 <h3>
                   {l.name} {l.option}
+                  {l.drink && " · " + l.drink}
                 </h3>
                 {l.note}
                 {!l.available && <b> · Unavailable</b>}
@@ -963,7 +1018,8 @@ export function Receipt({ o }: { o: Order }) {
       <h3>Order details</h3>
       {o.lines.map((l, i) => (
         <div key={i}>
-          {l.qty} × {l.name} {l.option} · {money(l.unit * l.qty)}
+          {l.qty} × {l.name} {l.option}
+          {l.drink && " · " + l.drink} · {money(l.unit * l.qty)}
           <small>
             {" "}
             {l.outlet} {l.note}
@@ -1011,7 +1067,9 @@ function Account() {
     p = profile(s),
     register = path === "/register",
     forgot = path === "/forgot-password",
-    [sent, set] = useState(false);
+    resetting = path === "/reset-password",
+    [error, warn] = useState(""),
+    [inbox, deliver] = useState<string | null>(null);
   if (p && path === "/account/orders")
     return (
       <>
@@ -1024,14 +1082,56 @@ function Account() {
     return (
       <section className="panel">
         <h1>My account</h1>
-        <p>Beta profile · Saved in this browser · Customer PIN 2210</p>
+        <p>Beta profile · Saved in this browser · {p.email}</p>
         <Contact />
         {!valid(p) && <p>Enter valid contact details before checkout.</p>}
         <Link to="/account/orders">My orders</Link>
+        <a href="/forgot-password">Change password</a>
         <button className="btn" onClick={signOut}>
           Sign out
         </button>
       </section>
+    );
+  const token = new URLSearchParams(location.search).get("token") || "";
+  if (resetting)
+    return (
+      <form
+        className="panel"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget),
+            next = String(f.get("password"));
+          if (next !== String(f.get("confirm")))
+            return warn("Passwords do not match.");
+          warn("");
+          save((d) => completeReset(d, token, next, Date.now()), "/sign-in");
+        }}
+      >
+        <h1>Choose a new password</h1>
+        <p>Links expire after {resetMinutes} minutes and work once.</p>
+        <label>
+          New password
+          <input
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+          />
+        </label>
+        <label>
+          Confirm password
+          <input
+            name="confirm"
+            type="password"
+            autoComplete="new-password"
+            required
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="btn primary">Save new password</button>
+        <a href="/sign-in">Back to sign in</a>
+      </form>
     );
   return (
     <form
@@ -1039,76 +1139,145 @@ function Account() {
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget),
-          email = String(f.get("email")).trim().toLowerCase();
+          get = (k: string) => String(f.get(k) || "").trim(),
+          email = get("email").toLowerCase();
         if (forgot) {
-          set(true);
+          let link = "";
+          save((d) => {
+            link = requestReset(d, email, Date.now());
+          });
+          deliver(link);
           return;
         }
+        const password = String(f.get("password"));
+        const user: CustomerProfile = {
+          id: crypto.randomUUID(),
+          name: get("name"),
+          phone: get("phone"),
+          email,
+          residence: get("residence"),
+          instructions: "",
+          password: demoHash(password),
+        };
+        const problem = !valid(user)
+          ? "Check your name, email and SA mobile number."
+          : !user.residence
+            ? "Select your residence."
+            : passwordProblem(password) ||
+              (password !== String(f.get("confirm"))
+                ? "Passwords do not match."
+                : "");
+        if (problem) return warn(problem);
+        warn("");
         save((d) => {
-          let who = d.people.find((x) => x.email.toLowerCase() === email);
-          if (register) {
-            if (email === ownerEmail) throw Error("Use a customer email.");
-            if (who) throw Error("Demo profile exists. Sign in instead.");
-            const user: CustomerProfile = {
-              id: crypto.randomUUID(),
-              name: String(f.get("name")),
-              phone: String(f.get("phone")),
-              email,
-              residence: "",
-              instructions: "",
-            };
-            if (!valid(user))
-              throw Error("Check your name, email and SA mobile number.");
-            d.people.push(user);
-            who = user;
-          }
-          if (!who) throw Error("No matching demo profile. Register first.");
-          d.user = who.id;
-          sessionStorage.setItem(sessionKey, who.id);
-        }, "/account");
+          if (
+            d.people.some((x) => x.email.toLowerCase() === email) ||
+            d.admins.some((x) => x.email.toLowerCase() === email)
+          )
+            throw Error("An account with this email exists. Sign in instead.");
+          d.people.push(user);
+          d.user = user.id;
+          sessionStorage.setItem(sessionKey, user.id);
+        }, "/order");
       }}
     >
-      <h1>{forgot ? "Recovery" : register ? "Register" : "Sign in"}</h1>
+      <h1>{forgot ? "Reset password" : "Create your account"}</h1>
       <p>
-        Use fictional details only. Your beta PIN is 2210. No email is sent.
+        {forgot
+          ? "Enter your account email. In this beta the reset link appears below instead of being emailed."
+          : "Use fictional details only. Passwords are stored in this browser for the demo and are not secure."}
       </p>
       {register && (
         <>
           <label>
-            Name
-            <input name="name" required />
+            Full name
+            <input name="name" autoComplete="name" required />
           </label>
           <label>
             SA mobile
-            <input name="phone" required />
+            <input
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="071 234 5678"
+              required
+            />
           </label>
         </>
       )}
       <label>
         Email
-        <input
-          name="email"
-          type="email"
-          required
-          defaultValue={register ? "" : "lwazi@example.com"}
-        />
+        <input name="email" type="email" autoComplete="email" required />
       </label>
-      <button className="btn primary">
-        {forgot
-          ? "Request recovery"
-          : register
-            ? "Create beta profile"
-            : "Sign in"}
-      </button>
-      {sent && (
-        <p role="status">
-          If an account exists, recovery would be requested. No email sent.
-        </p>
+      {register && (
+        <>
+          <label>
+            Select residence
+            <select name="residence" required defaultValue="">
+              <option value="" disabled>
+                Choose your residence
+              </option>
+              {[false, true].map((c) => (
+                <optgroup
+                  key={String(c)}
+                  label={c ? "On campus" : "Off campus"}
+                >
+                  {s.residences
+                    .filter((r) => r.active && r.campus === c)
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {locationName(r)}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label>
+            Password
+            <input
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+            />
+            <small>At least 8 characters with letters and a number.</small>
+          </label>
+          <label>
+            Confirm password
+            <input
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              required
+            />
+          </label>
+        </>
       )}
-      <a href={register || forgot ? "/sign-in" : "/register"}>
-        {register || forgot ? "Sign in" : "Register"}
+      {error && <p role="alert">{error}</p>}
+      <button className="btn primary">
+        {forgot ? "Send reset link" : "Create account"}
+      </button>
+      {inbox !== null && (
+        <section className="notice" role="status">
+          <b>Demo inbox</b>
+          <p>
+            If an account exists for that email, a reset link is sent. No real
+            email leaves this browser.
+          </p>
+          {inbox ? (
+            <a href={"/reset-password?token=" + inbox}>
+              Late Bite · Reset your password →
+            </a>
+          ) : (
+            <small>No message. That email has no account in this demo.</small>
+          )}
+        </section>
+      )}
+      <a href="/sign-in">
+        {register ? "Already have an account? Sign in" : "Back to sign in"}
       </a>
-      <a href="/forgot-password">Forgot password?</a>
     </form>
   );
 }
@@ -1120,7 +1289,7 @@ function signOut() {
 function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
   const [owner, role] = useState(admin),
     [email, address] = useState(""),
-    [pin, code] = useState(""),
+    [password, code] = useState(""),
     [error, warn] = useState("");
   function change(value: boolean) {
     role(value);
@@ -1148,7 +1317,7 @@ function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           try {
-            const id = authenticate(s, email, pin, owner);
+            const id = authenticate(s, email, password, owner);
             sessionStorage.setItem(sessionKey, id);
             go(
               owner
@@ -1187,14 +1356,12 @@ function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
           />
         </label>
         <label>
-          Beta PIN
+          Password
           <input
             type="password"
-            inputMode="numeric"
-            autoComplete="off"
+            autoComplete="current-password"
             required
-            maxLength={4}
-            value={pin}
+            value={password}
             onChange={(e) => code(e.target.value)}
           />
         </label>
@@ -1203,10 +1370,19 @@ function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
           Sign in <ArrowRight />
         </button>
         <fieldset>
-          <legend>Test accounts · PIN {owner ? "0600" : "2210"}</legend>
+          <legend>Test accounts</legend>
           {(owner
-            ? [{ name: "Late Bite Owner", email: ownerEmail }]
-            : s.people.slice(0, 5)
+            ? s.admins
+                .filter((a) => a.active)
+                .map((a) => ({
+                  name: a.name,
+                  email: a.email,
+                  key: a.role === "owner" ? ownerPassword : staffPassword,
+                }))
+            : s.people
+                .filter((x) => !x.disabled)
+                .slice(0, 5)
+                .map((x) => ({ ...x, key: customerPassword }))
           ).map((p) => (
             <button
               className="persona"
@@ -1214,7 +1390,7 @@ function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
               key={p.email}
               onClick={() => {
                 address(p.email);
-                code(owner ? "0600" : "2210");
+                code(p.key);
                 warn("");
               }}
             >
@@ -1223,10 +1399,12 @@ function Login({ s, admin, path }: { s: State; admin: boolean; path: string }) {
             </button>
           ))}
         </fieldset>
-        {!owner && <a href="/register">Create a beta profile</a>}
+        <a href="/forgot-password">Forgot password?</a>
+        {!owner && <a href="/register">Create an account</a>}
         <p className="hint">
-          Select an account to fill in the form. Use fictional details only.
-          Orders sync between tabs in this browser.
+          Select an account to fill in the form. Seeded passwords: customers{" "}
+          {customerPassword}, owner {ownerPassword}, staff {staffPassword}.
+          Fictional details only. Orders sync between tabs in this browser.
         </p>
       </form>
     </main>

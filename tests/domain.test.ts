@@ -125,12 +125,96 @@ test("failure and abandonment release, changed quotes, unavailable, paused and c
 test("CSV escapes quotes, commas and spreadsheet formulas", () =>
   assert.equal(csv([[" =1", 'a,"b"']]), '"\' =1","a,""b"""'));
 
-import { authenticate } from "../lib/domain";
-test("beta sign-in separates roles and rejects invalid codes", () => {
+import {
+  authenticate,
+  requestReset,
+  completeReset,
+  passwordProblem,
+  priceMissing,
+  drinkChoices,
+} from "../lib/domain";
+test("beta sign-in separates roles and rejects wrong passwords", () => {
   const s = seed();
-  assert.equal(authenticate(s, "lwazi@example.com", "2210", false), "u0");
-  assert.equal(authenticate(s, "owner@example.com", "0600", true), "owner");
-  assert.throws(() => authenticate(s, "owner@example.com", "0600", false));
-  assert.throws(() => authenticate(s, "lwazi@example.com", "2210", true));
-  assert.throws(() => authenticate(s, "lwazi@example.com", "1111", false));
+  assert.equal(
+    authenticate(s, "lwazi@example.com", "student2027", false),
+    "u0",
+  );
+  assert.equal(
+    authenticate(s, "owner@example.com", "owner2027", true),
+    "owner",
+  );
+  assert.equal(authenticate(s, "ops@example.com", "staff2027", true), "a1");
+  assert.throws(() => authenticate(s, "owner@example.com", "owner2027", false));
+  assert.throws(() =>
+    authenticate(s, "lwazi@example.com", "student2027", true),
+  );
+  assert.throws(() => authenticate(s, "lwazi@example.com", "2210", false));
+  s.people[0].disabled = true;
+  assert.throws(() =>
+    authenticate(s, "lwazi@example.com", "student2027", false),
+  );
+  s.admins[1].active = false;
+  assert.throws(() => authenticate(s, "ops@example.com", "staff2027", true));
+  assert.ok(!JSON.stringify(s).includes("student2027"));
+});
+test("password reset works once, expires and checks strength", () => {
+  const s = seed(),
+    t = requestReset(s, "Anele@example.com", 0);
+  assert.equal(requestReset(s, "nobody@example.com", 0), "");
+  assert.throws(() => completeReset(s, t, "short1", 1000));
+  assert.throws(() => completeReset(s, t, "newpass99", 31 * 60000));
+  completeReset(s, t, "newpass99", 60000);
+  assert.equal(authenticate(s, "anele@example.com", "newpass99", false), "u1");
+  assert.throws(() =>
+    authenticate(s, "anele@example.com", "student2027", false),
+  );
+  assert.throws(() => completeReset(s, t, "another99", 60000));
+  assert.equal(
+    passwordProblem("abcdefgh"),
+    "Use letters and at least one number.",
+  );
+  assert.equal(passwordProblem("abcdefg1"), "");
+});
+test("real menus keep exact prices, drink choices and missing prices", () => {
+  const s = ready(),
+    find = (id: string) => s.items.find((i) => i.id === id)!;
+  const mac = find("mcd-big-mac");
+  assert.deepEqual(
+    mac.options.map((o) => mac.price + o.extra),
+    [5690, 7290, 8790, 10290],
+  );
+  assert.equal(evaluate(s).quote.base, 2500);
+  // A KFC meal needs a drink; Coke adds R3,50.
+  const zinger = { id: "kfc-zinger", qty: 1, note: "", option: "Meal small" };
+  assert.throws(() => add(s, zinger), /Choose a drink/);
+  add(s, { ...zinger, drink: "Small Coke, Fanta or Sprite" });
+  assert.equal(evaluate(s).quote.lines.at(-1)!.unit, 7440);
+  // Burger only takes no drink.
+  assert.equal(drinkChoices(find("kfc-zinger"), "Burger only").length, 0);
+  // Missing prices are flagged and cannot be ordered.
+  assert.ok(priceMissing(find("kfc-mighty")));
+  assert.ok(priceMissing(find("kfc-colonel")));
+  assert.ok(!priceMissing(mac));
+  assert.throws(
+    () => add(s, { id: "kfc-mighty", qty: 1, note: "", option: "" }),
+    /to be confirmed/,
+  );
+  assert.throws(
+    () =>
+      add(s, {
+        id: "kfc-colonel",
+        qty: 1,
+        note: "",
+        option: "Meal large (SF)",
+        drink: "Small Coke Zero",
+      }),
+    /to be confirmed/,
+  );
+  // Snacks plus KFC plus McDonald’s is two restaurants; a third is refused.
+  add(s, { id: "mcd-fries", qty: 1, note: "", option: "Large" });
+  assert.equal(evaluate(s).quote.second, 1000);
+  assert.throws(() => add(s, line(1)));
+  // After midnight the delivery fee is R30.
+  s.chosen = "t3";
+  assert.equal(evaluate(s).quote.base, 3000);
 });

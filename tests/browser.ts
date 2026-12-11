@@ -117,6 +117,73 @@ async function main() {
     await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.waitForURL("**/order");
     await p.getByText("1 in bag").waitFor();
+    // Beta accounts: sign up with residence, KFC drink choice, reset password, staff role.
+    await p.evaluate(() => sessionStorage.clear());
+    await visit("/register");
+    await p.getByLabel("Full name").fill("Test Student");
+    await p.getByLabel("SA mobile").fill("0712345678");
+    await p.getByLabel("Email").fill("test.student@example.com");
+    await p.getByLabel("Select residence").selectOption({ index: 1 });
+    await p.getByLabel(/^Password/).fill("latebite1");
+    await p.getByLabel("Confirm password").fill("latebite1");
+    await click("Create account");
+    await p.waitForURL("**/order");
+    await p.getByLabel("Restaurant").selectOption("kfc");
+    const box = p.locator("article").filter({
+      has: p.getByRole("heading", { name: "Zinger Burger", exact: true }),
+    });
+    await box.getByLabel("Zinger Burger size").selectOption("Meal small");
+    await box.getByText("Add", { exact: true }).click();
+    await p.getByText("Choose a drink.").waitFor();
+    await box
+      .getByLabel("Zinger Burger drink")
+      .selectOption("Small Coke, Fanta or Sprite");
+    await box.getByText(/R\s?74,40/).waitFor();
+    await box.getByText("Add", { exact: true }).click();
+    await box.getByText("1 in bag").waitFor();
+    await p
+      .locator("article")
+      .filter({
+        has: p.getByRole("heading", {
+          name: "Mighty Bucket 2 Piece + 4 Wings Buddy",
+        }),
+      })
+      .getByText("Price TBC")
+      .waitFor();
+    await p.screenshot({ path: "test-results/kfc.png", fullPage: false });
+    await visit("/forgot-password");
+    await p.getByLabel("Email").fill("test.student@example.com");
+    await click("Send reset link");
+    await p.getByText("Late Bite · Reset your password →").click();
+    await p.getByLabel("New password").fill("latebite2");
+    await p.getByLabel("Confirm password").fill("latebite2");
+    await click("Save new password");
+    await p.waitForURL("**/sign-in");
+    await p.getByLabel("Email address").fill("test.student@example.com");
+    await p.getByLabel("Password").fill("latebite1");
+    await p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await p.getByText("Check your role, email and password.").waitFor();
+    await p.getByLabel("Password").fill("latebite2");
+    await p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await p.waitForURL("**/order");
+    await owner.goto(baseURL + "/admin/menu");
+    await owner.getByText(/Missing prices \(\d+\)/).click();
+    await owner
+      .getByText("Mighty Bucket 2 Piece + 4 Wings", { exact: true })
+      .waitFor();
+    await owner.goto(baseURL + "/admin/team");
+    await owner.getByText("Sipho Ops").waitFor();
+    const staff = await context.newPage();
+    await staff.goto(baseURL + "/admin");
+    await staff.evaluate(() => sessionStorage.clear());
+    await staff.goto(baseURL + "/admin");
+    await staff.getByText("Owner", { exact: true }).click();
+    await staff.getByText("Sipho Ops", { exact: true }).click();
+    await staff.getByRole("button", { name: "Sign in", exact: true }).click();
+    await staff.getByText("Order desk").waitFor();
+    await staff.goto(baseURL + "/admin/settings");
+    await staff.getByText("Only the owner can open settings.").waitFor();
+    await staff.close();
     p.on("dialog", (d) => d.accept());
     await click("Reset demo");
     await p.waitForURL(baseURL + "/");

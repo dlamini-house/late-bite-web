@@ -1,4 +1,5 @@
 import stops from "./residences.json";
+import { realItems, realRestaurants } from "./menus";
 export type RestaurantBranch = { id: string; name: string; active: boolean };
 export type Residence = RestaurantBranch & {
   address: string | null;
@@ -7,13 +8,18 @@ export type Residence = RestaurantBranch & {
 };
 export type Rider = RestaurantBranch & { phone: string };
 export type MenuCategory = string;
-export type ItemOption = { name: string; extra: number };
+// tbc marks a price missing from the source list: shown, never orderable until the owner sets it.
+export type ItemOption = { name: string; extra: number; tbc?: boolean };
 export type MenuItem = RestaurantBranch & {
   branch: string;
   category: MenuCategory;
   description: string;
   price: number;
   options: ItemOption[];
+  tbc?: boolean;
+  drinks?: ItemOption[];
+  drinksFor?: string[];
+  source?: string;
 };
 export type SnackProduct = MenuItem & { branch: "" };
 export type CustomerProfile = {
@@ -23,6 +29,22 @@ export type CustomerProfile = {
   phone: string;
   residence: string;
   instructions: string;
+  password?: string;
+  disabled?: boolean;
+};
+export type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner" | "staff";
+  password: string;
+  active: boolean;
+};
+export type ResetRequest = {
+  token: string;
+  email: string;
+  at: number;
+  used: boolean;
 };
 export type ServiceNight = string;
 export type DeliverySlot = {
@@ -42,7 +64,13 @@ export type FeeSettings = {
   enabled: boolean;
   paused: boolean;
 };
-export type Line = { id: string; option: string; note: string; qty: number };
+export type Line = {
+  id: string;
+  option: string;
+  note: string;
+  qty: number;
+  drink?: string;
+};
 export type Cart = Line[];
 export type OrderLineSnapshot = Line & {
   name: string;
@@ -102,6 +130,8 @@ export type State = {
   changed?: boolean;
   clock: number;
   people: CustomerProfile[];
+  admins: AdminUser[];
+  resets: ResetRequest[];
   user: string;
   restaurants: RestaurantBranch[];
   items: MenuItem[];
@@ -170,25 +200,46 @@ export function snapshot(s: State): OrderLineSnapshot[] {
     const i = s.items.find((x) => x.id === l.id)!;
     const b = s.restaurants.find((x) => x.id === i.branch);
     const o = i.options.find((x) => x.name === l.option);
+    const d = drinkChoices(i, l.option).find((x) => x.name === l.drink);
     return {
       ...l,
       name: i.name,
       branch: i.branch,
       outlet: b?.name || "Late Bite snacks",
-      unit: i.price + (o?.extra || 0),
+      unit: i.price + (o?.extra || 0) + (d?.extra || 0),
       available:
         i.active &&
+        !i.tbc &&
+        !o?.tbc &&
+        !d?.tbc &&
         (!i.branch || !!b?.active) &&
         (i.options.length ? !!o : !l.option) &&
+        (drinkChoices(i, l.option).length ? !!d : !l.drink) &&
         Number.isInteger(l.qty) &&
         l.qty > 0,
     };
   });
 }
+// Drink choices apply to the whole item, or only to the listed meal options.
+export const drinkChoices = (i: MenuItem, option: string) =>
+  i.drinks && (!i.drinksFor || i.drinksFor.includes(option)) ? i.drinks : [];
+export const priceMissing = (i: MenuItem) =>
+  !!i.tbc || i.options.some((o) => o.tbc) || !!i.drinks?.some((o) => o.tbc);
 const branches = (ls: OrderLineSnapshot[]) =>
   new Set(ls.map((l) => l.branch).filter(Boolean)).size;
 export function add(s: State, line: Line) {
   const next = { ...s, cart: [...s.cart, line] };
+  const item = s.items.find((x) => x.id === line.id);
+  if (item) {
+    const drinks = drinkChoices(item, line.option);
+    if (
+      item.tbc ||
+      item.options.find((o) => o.name === line.option)?.tbc ||
+      drinks.find((o) => o.name === line.drink)?.tbc
+    )
+      throw Error("Price to be confirmed. Choose another option for now.");
+    if (drinks.length && !line.drink) throw Error("Choose a drink.");
+  }
   if (!snapshot(next).at(-1)?.available || line.note.length > 120)
     throw Error("Check availability, quantity and options.");
   if (branches(snapshot(next)) > 2)
@@ -196,7 +247,11 @@ export function add(s: State, line: Line) {
       "Two restaurants per delivery. Remove one in your bag before adding another.",
     );
   const match = s.cart.find(
-    (l) => l.id === line.id && l.option === line.option && l.note === line.note,
+    (l) =>
+      l.id === line.id &&
+      l.option === line.option &&
+      (l.drink || "") === (line.drink || "") &&
+      l.note === line.note,
   );
   if (match) match.qty += line.qty;
   else s.cart.push(line);
@@ -405,17 +460,32 @@ export function seed(): State {
     phone: "071000000" + i,
     residence: i ? "r" + i : "",
     instructions: "",
+    password: demoHash(customerPassword),
   }));
   const s: State = {
     clock: 1330,
     people,
+    admins: [
+      ["owner", "Late Bite Owner", ownerEmail, "owner", ownerPassword],
+      ["a1", "Sipho Ops", "ops@example.com", "staff", staffPassword],
+    ].map(([id, name, email, role, password]) => ({
+      id,
+      name,
+      email,
+      role: role as AdminUser["role"],
+      password: demoHash(password),
+      active: true,
+    })),
+    resets: [],
     user: "u0",
     restaurants: [
       "Stack House",
       "Slice Society",
       "Braai Corner",
       "Wok After Dark",
-    ].map((name, i) => ({ id: "b" + i, name, active: true })),
+    ]
+      .map((name, i) => ({ id: "b" + i, name, active: true }))
+      .concat(structuredClone(realRestaurants)),
     items: [],
     residences: structuredClone(stops),
     riders: ["Zola M.", "Thabo N.", "Kim S.", "Owner"].map((name, i) => ({
@@ -559,6 +629,7 @@ export function seed(): State {
         : [],
     }),
   );
+  s.items.push(...realItems());
   for (const [i, ids] of [[11], [1, 5], [7], [9], [12], [2]].entries()) {
     s.user = i === 0 ? "u0" : i % 2 ? "u1" : "u2";
     profile(s).residence = "r" + i;
@@ -596,20 +667,97 @@ export interface Repository {
   save(s: State): void;
 }
 
-export const key = "late-bite-v1";
+// v2 adds real menus, passwords and admin users, so older saved demos start fresh.
+export const key = "late-bite-v2";
 export const sessionKey = "late-bite-session";
 export const ownerEmail = "owner@example.com";
+// Public demo passwords. These simulate sign-in only and provide no security.
+export const customerPassword = "student2027";
+export const ownerPassword = "owner2027";
+export const staffPassword = "staff2027";
+// cyrb53: a fast, non-cryptographic hash so plain demo passwords are not stored. Not for production.
+export function demoHash(text: string) {
+  let a = 0xdeadbeef,
+    b = 0x41c6ce57;
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a =
+    Math.imul(a ^ (a >>> 16), 2246822507) ^
+    Math.imul(b ^ (b >>> 13), 3266489909);
+  b =
+    Math.imul(b ^ (b >>> 16), 2246822507) ^
+    Math.imul(a ^ (a >>> 13), 3266489909);
+  return "demo$" + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+export function passwordProblem(password: string) {
+  if (password.length < 8) return "Use at least 8 characters.";
+  if (!/[a-z]/i.test(password) || !/\d/.test(password))
+    return "Use letters and at least one number.";
+  return "";
+}
+export const admin = (s: State) =>
+  s.admins.find((a) => a.id === s.user && a.active);
+export const isOwner = (s: State) => admin(s)?.role === "owner";
+export const findEmail = (s: State, email: string) => {
+  const address = email.toLowerCase().trim();
+  return (
+    s.people.find((p) => p.email.toLowerCase() === address) ||
+    s.admins.find((a) => a.email.toLowerCase() === address)
+  );
+};
 export function authenticate(
   s: State,
   email: string,
-  pin: string,
+  password: string,
   owner: boolean,
 ) {
-  const address = email.toLowerCase().trim();
-  if (owner && address === ownerEmail && pin === "0600") return "owner";
-  const customer = s.people.find((p) => p.email.toLowerCase() === address);
-  if (!owner && customer && pin === "2210") return customer.id;
-  throw Error("Check your role, email and beta PIN.");
+  const address = email.toLowerCase().trim(),
+    hash = demoHash(password);
+  if (owner) {
+    const a = s.admins.find((x) => x.email.toLowerCase() === address);
+    if (a && a.password === hash) {
+      if (!a.active) throw Error("This admin account is switched off.");
+      return a.id;
+    }
+  } else {
+    const customer = s.people.find((p) => p.email.toLowerCase() === address);
+    if (customer && customer.password === hash) {
+      if (customer.disabled)
+        throw Error("This account is switched off. Contact Late Bite.");
+      return customer.id;
+    }
+  }
+  throw Error("Check your role, email and password.");
+}
+// Simulated recovery: the link is shown in an on-screen demo inbox. No email is sent.
+export const resetMinutes = 30;
+export function requestReset(s: State, email: string, now: number) {
+  const who = findEmail(s, email);
+  if (!who) return "";
+  const token = crypto.randomUUID();
+  s.resets = s.resets
+    .filter((r) => r.email !== who.email)
+    .concat({ token, email: who.email, at: now, used: false });
+  return token;
+}
+export function completeReset(
+  s: State,
+  token: string,
+  password: string,
+  now: number,
+) {
+  const r = s.resets.find((x) => x.token === token);
+  if (!r || r.used || now - r.at > resetMinutes * 60000)
+    throw Error("This reset link has expired or was already used.");
+  const problem = passwordProblem(password);
+  if (problem) throw Error(problem);
+  const who = findEmail(s, r.email);
+  if (!who) throw Error("Account not found.");
+  who.password = demoHash(password);
+  r.used = true;
 }
 // A tab holds only its current identity. Operations and per-customer bags persist together.
 export const repository: Repository = {
@@ -628,14 +776,18 @@ export const repository: Repository = {
           }
         : {};
     const id = sessionStorage.getItem(sessionKey) || "";
-    s.user = id === "owner" || s.people.some((p) => p.id === id) ? id : "";
+    s.user =
+      s.admins.some((a) => a.id === id && a.active) ||
+      s.people.some((p) => p.id === id && !p.disabled)
+        ? id
+        : "";
     const bag = s.bags[s.user];
     s.cart = bag?.cart || [];
     s.chosen = bag?.chosen || "";
     s.priority = bag?.priority || false;
     s.changed = bag?.changed || false;
     evaluate(s);
-    if (!Array.isArray(s.orders) || !s.riders || !s.attempts)
+    if (!Array.isArray(s.orders) || !s.riders || !s.attempts || !s.admins)
       throw Error("Invalid data");
     return s;
   },
