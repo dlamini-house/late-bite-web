@@ -96,8 +96,14 @@ export default function App() {
     [msg, say] = useState(""),
     [bad, fail] = useState(false),
     [nav, toggle] = useState(false),
-    [search, find] = useState("");
+    [search, find] = useState(""),
+    [, tick] = useState(0);
   const modal = useRef<HTMLDialogElement>(null);
+  // Re-check opening hours against the real clock every 30 seconds.
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     function read() {
       try {
@@ -180,23 +186,31 @@ export default function App() {
         <div className="wrap flex items-center justify-between gap-2">
           <span>Beta · Test orders only · No charges</span>
           <div className="flex items-center gap-4">
-            <label className="flex items-center gap-1">
+            <label
+              className={
+                "flex items-center gap-1" + (s.testClock ? " test-on" : "")
+              }
+            >
               <Clock3 size={15} />
-              <span className="wide">Test clock</span>
+              <span className="wide">
+                {s.testClock ? "Test clock on" : "Time"}
+              </span>
               <select
-                aria-label="Demo clock"
-                value={s.clock}
+                aria-label="Clock"
+                value={s.testClock ? s.clock : "live"}
                 onChange={(e) =>
                   save((d) => {
-                    d.clock = +e.target.value;
+                    d.testClock = e.target.value !== "live";
+                    if (d.testClock) d.clock = +e.target.value;
                     if (d.cart.length) d.changed = true;
                   })
                 }
               >
+                <option value="live">Real time (SAST)</option>
                 {[1260, 1320, 1330, 1395, 1440, 1560, 1740, 1799, 1800].map(
                   (n) => (
                     <option key={n} value={n}>
-                      {hm(n)} SAST
+                      Test {hm(n)} SAST
                     </option>
                   ),
                 )}
@@ -354,7 +368,8 @@ function Home() {
         <div className="intro">
           <div className="eyebrow">
             <i className={closed ? "off" : ""} />
-            {closed ? "Closed" : "Open now"} <em /> 22:00 – 06:00 SAST
+            {closed ? "Closed" : "Open now"}
+            {s.testClock && " · Test clock"} <em /> 22:00 – 06:00 SAST
           </div>
           <h1>
             Late night.

@@ -29,7 +29,7 @@ KFC Brixton and McDonald's Auckland Park use the price lists Late Bite supplied 
 
 Delivery is R25 for slots before midnight and R30 from midnight. Priority Delivery adds R45 on top.
 
-Keep the test clock at 22:10 SAST. Pick menu items and a residence, confirm checkout, then choose Place test order. Paystack is disconnected. The owner sees a new ticket, accepts it, assigns a rider and moves it through delivery. Keep the customer receipt open to see the updates. The owner can manage exceptions, stock, timing, fees, riders and CSV exports. Reset demo restores sample data.
+The site follows the real Africa/Johannesburg time by default, so it shows Closed and blocks checkout outside 22:00–06:00 SAST. To demo night ordering during the day, pick a "Test" time such as Test 22:10 SAST in the clock menu at the top. The bar turns orange and the home page says Test clock while it is on. Choose Real time (SAST) to switch it off. The choice is saved in this browser only. Pick menu items and a residence, confirm checkout, then choose Place test order. Paystack is disconnected. The owner sees a new ticket, accepts it, assigns a rider and moves it through delivery. Keep the customer receipt open to see the updates. The owner can manage exceptions, stock, timing, fees, riders and CSV exports. Reset demo restores sample data.
 
 Tabs on the same origin share localStorage. Session identity lives in sessionStorage. Other browsers and devices do not share orders. Never enter real personal details. Real deployment requires a server database, authorization, trusted pricing and time, atomic bookings and verified Paystack transactions.
 

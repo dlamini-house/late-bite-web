@@ -134,6 +134,9 @@ export type State = {
   >;
   changed?: boolean;
   clock: number;
+  // Off by default: business rules follow the real Africa/Johannesburg time.
+  // When on, the reviewer-selected preset (clock, minutes from 11 Dec 2026 00:00 SAST) is used.
+  testClock?: boolean;
   people: CustomerProfile[];
   admins: AdminUser[];
   resets: ResetRequest[];
@@ -178,7 +181,10 @@ export function calendar(date: Date) {
     open: m >= 1320 || m < 360,
   };
 }
-export const now = (s: State) => demoClock(s.clock).now().toISOString();
+export const realClock: Clock = { now: () => new Date() };
+export const clockFor = (s: State): Clock =>
+  s.testClock ? demoClock(s.clock) : realClock;
+export const now = (s: State) => clockFor(s).now().toISOString();
 export const dated = (night: string, time: number) =>
   new Date(Date.parse(night + "T00:00:00+02:00") + time * 60000).toLocaleString(
     "en-GB",
@@ -262,8 +268,10 @@ export function add(s: State, line: Line) {
   else s.cart.push(line);
 }
 export function evaluate(s: State) {
-  const { minute, open } = calendar(demoClock(s.clock).now()),
-    night = calendar(demoClock(Math.min(s.clock, 1799)).now()).night,
+  const { minute, open } = calendar(clockFor(s).now()),
+    night = s.testClock
+      ? calendar(demoClock(Math.min(s.clock, 1799)).now()).night
+      : calendar(realClock.now()).night,
     f = s.fees,
     lines = snapshot(s),
     two = branches(lines) === 2;
@@ -559,6 +567,7 @@ export function seed(): State {
   }));
   const s: State = {
     clock: 1330,
+    testClock: true,
     people,
     admins: [
       ["owner", "Cwenga Sokupa", ownerEmail, "owner", ownerPassword],
@@ -762,6 +771,8 @@ export function seed(): State {
   s.cart = [];
   s.chosen = "";
   s.seen = s.orders[0].ref;
+  // Sample orders are built on the 11 Dec test night; the live app then follows real time.
+  s.testClock = false;
   return s;
 }
 export interface Repository {
