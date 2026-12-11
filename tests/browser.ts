@@ -30,7 +30,7 @@ async function main() {
     await p.waitForURL("**/order");
     const owner = await p.context().newPage();
     await owner.goto(baseURL + "/admin");
-    await owner.getByText("Cwenga", { exact: true }).click();
+    await owner.getByText("Cwenga Sokupa", { exact: true }).click();
     await owner.getByRole("button", { name: "Sign in", exact: true }).click();
     await owner.getByText("Order desk").waitFor();
     for (const width of [1440, 768, 390, 360]) {
@@ -104,23 +104,33 @@ async function main() {
     await owner.setViewportSize({ width: 1280, height: 900 });
     await owner.getByText("Accept & prepare").click();
     await p.getByText("Your food is being prepared.").waitFor();
-    // Sipho (staff) signs in and takes the order himself.
+    // Cwenga Sokupa (owner) assigns the order to Sipho (staff).
+    await owner.getByLabel("Assign rider").selectOption("d4");
+    await owner.getByText(/Assigned to Sipho Ops · \d\d:\d\d/).waitFor();
+    await shot(owner, "2-owner-assigns-staff");
+    await p.getByText(/Sipho Ops · \d\d:\d\d/).waitFor();
+    // Sipho signs in and sees only his own deliveries, with no assign controls.
     const sipho = await context.newPage();
     sipho.setDefaultTimeout(20000);
-    await sipho.setViewportSize({ width: 1280, height: 900 });
-    await sipho.goto(baseURL + "/admin/orders/" + ref);
+    await sipho.setViewportSize({ width: 390, height: 900 });
+    await sipho.goto(baseURL + "/admin");
     await sipho.getByText("Sipho Ops", { exact: true }).click();
     await sipho.getByRole("button", { name: "Sign in", exact: true }).click();
-    await sipho.getByText("Assign to me").click();
-    await sipho.getByText(/Assigned to Sipho Ops · \d\d:\d\d/).waitFor();
-    await shot(sipho, "2-staff-assigns-self");
-    await p.getByText(/Sipho Ops · \d\d:\d\d/).waitFor();
+    await sipho.getByText("Assigned to me orders").waitFor();
+    assert.equal(await sipho.locator("article.ticket").count(), 1);
+    await shot(sipho, "3-staff-sees-only-his-orders");
+    await sipho.goto(baseURL + "/admin/orders/LB-1042");
+    await sipho.getByText("This order is not assigned to you.").waitFor();
+    await sipho.goto(baseURL + "/admin/orders/" + ref);
+    assert.equal(await sipho.getByLabel("Assign rider").count(), 0);
+    assert.equal(await sipho.getByText("Cancel order").count(), 0);
     await sipho.getByText("Move to Collecting").click();
     await p.getByText(/Sipho Ops is collecting at/).waitFor();
-    await shot(p, "3-customer-collecting");
+    await shot(p, "4-customer-collecting");
     await sipho.getByText("Picked up · Move to On the way").click();
     await p.getByText(/picked up your order and is on the way to/).waitFor();
-    await shot(p, "4-customer-on-the-way");
+    await shot(sipho, "5-staff-picked-up");
+    await shot(p, "6-customer-on-the-way");
     await sipho.getByText("Move to Outside").click();
     await p.getByText(/is outside the/).waitFor();
     // Cwenga cannot complete Sipho's delivery.
@@ -128,20 +138,20 @@ async function main() {
     await owner
       .getByText("Waiting for Sipho Ops to mark this order delivered.")
       .waitFor();
-    await shot(owner, "5-owner-waits-for-assignee");
+    await shot(owner, "7-owner-waits-for-assignee");
     await sipho.getByText("Mark delivered · Complete").click();
     await p.getByText("Delivery complete.").waitFor();
     await p
       .getByText(/by Sipho Ops/)
       .first()
       .waitFor();
-    await shot(p, "6-customer-delivered");
+    await shot(p, "8-customer-delivered");
     await owner.goto(baseURL + "/admin/completed");
     await owner.getByText(ref).first().waitFor();
-    await shot(owner, "7-admin-completed-orders");
+    await shot(owner, "9-owner-completed-orders");
     await visit("/account/orders");
     await p.getByText(/Completed \(\d+\)/).waitFor();
-    await shot(p, "8-customer-my-orders");
+    await shot(p, "10-customer-my-orders");
     await sipho.close();
     await owner.goto(baseURL + "/admin/orders");
     const dl = owner.waitForEvent("download");

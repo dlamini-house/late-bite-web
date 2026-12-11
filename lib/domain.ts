@@ -347,6 +347,11 @@ export function evaluate(s: State) {
               : "");
   return { quote, error, closed, slots, two };
 }
+// Order numbers are short, sequential and never reused: LB-1041, LB-1042, ...
+export function nextRef(s: State) {
+  const used = s.attempts.map((a) => +a.ref.replace(/^LB-/, "") || 0);
+  return "LB-" + (Math.max(1040, ...used) + 1);
+}
 export function begin(s: State, reviewed: Quote, ref: string) {
   const { quote, error } = evaluate(s);
   if (error || JSON.stringify(quote) !== JSON.stringify(reviewed))
@@ -421,6 +426,19 @@ export function whereabouts(o: Order, rider?: Rider) {
     } as Record<Order["status"], string>
   )[o.status];
 }
+export const isMine = (s: State, o: Order) =>
+  !!s.user && s.riders.find((r) => r.id === o.rider)?.admin === s.user;
+// What an admin user may see: the owner sees everything, staff only their own deliveries.
+export function scope(s: State): State {
+  if (admin(s)?.role !== "staff") return s;
+  const orders = s.orders.filter((o) => isMine(s, o));
+  return {
+    ...s,
+    orders,
+    attempts: s.attempts.filter((a) => orders.some((o) => o.ref === a.ref)),
+    people: s.people.filter((p) => orders.some((o) => o.person.id === p.id)),
+  };
+}
 export function riderFor(s: State, adminId: string) {
   let rider = s.riders.find((r) => r.admin === adminId);
   const a = s.admins.find((x) => x.id === adminId);
@@ -445,7 +463,14 @@ export function operation(
   value = "",
 ) {
   if (terminal(o) || o.payment !== "Paid") throw Error("Order is closed.");
-  const by = admin(s)?.name;
+  const me = admin(s),
+    by = me?.name;
+  // Staff only work on orders assigned to them, and never assign or cancel.
+  if (me?.role === "staff") {
+    if (action === "assign" || action === "cancel")
+      throw Error("Only the owner can assign or cancel orders.");
+    if (!isMine(s, o)) throw Error("This order is not assigned to you.");
+  }
   let text = "";
   if (action === "assign") {
     const rider =
@@ -536,7 +561,7 @@ export function seed(): State {
     clock: 1330,
     people,
     admins: [
-      ["owner", "Cwenga", ownerEmail, "owner", ownerPassword],
+      ["owner", "Cwenga Sokupa", ownerEmail, "owner", ownerPassword],
       ["a1", "Sipho Ops", "ops@example.com", "staff", staffPassword],
     ].map(([id, name, email, role, password]) => ({
       id,
@@ -558,7 +583,7 @@ export function seed(): State {
       .concat(structuredClone(realRestaurants)),
     items: [],
     residences: structuredClone(stops),
-    riders: ["Zola M.", "Thabo N.", "Kim S.", "Cwenga", "Sipho Ops"].map(
+    riders: ["Zola M.", "Thabo N.", "Kim S.", "Cwenga Sokupa", "Sipho Ops"].map(
       (name, i) => ({
         name,
         id: "d" + i,

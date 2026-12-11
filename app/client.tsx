@@ -50,6 +50,7 @@ import {
   Quote,
   whereabouts,
   terminal,
+  nextRef,
   begin,
   simulator,
   Order,
@@ -889,8 +890,7 @@ function Basket() {
               className="btn primary"
               disabled={!!error}
               onClick={() => {
-                const ref =
-                  "LB-" + crypto.randomUUID().slice(0, 8).toUpperCase();
+                const ref = nextRef(s);
                 save((d) => {
                   begin(d, q, ref);
                   d.changed = false;
@@ -967,6 +967,7 @@ export function Receipt({ o }: { o: Order }) {
   const index = stages.findIndex((t) => t === o.status);
   return (
     <section className="panel">
+      <small className="ref">Order number</small>
       <h2>
         {o.ref} · {o.status}
       </h2>

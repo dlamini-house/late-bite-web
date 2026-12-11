@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDemo, Receipt, History, reset } from "./client";
+import { useDemo, Receipt, History, reset, Context } from "./client";
 import {
   Order,
   State,
@@ -24,6 +24,7 @@ import {
   passwordProblem,
   priceMissing,
   canComplete,
+  scope,
 } from "../lib/domain";
 const pages = [
   "orders",
@@ -38,10 +39,19 @@ const pages = [
   "customers",
   "team",
 ];
-const ownerOnly = ["settings", "team"];
+// Staff see only their own deliveries and the catalogue; everything else is owner only.
+const ownerOnly = ["riders", "slots", "settings", "customers", "team"];
 const label = (page: string) =>
   ({ riders: "drivers", restaurants: "stores" })[page] || page;
 export default function Admin() {
+  const session = useDemo();
+  return (
+    <Context.Provider value={{ ...session, s: scope(session.s) }}>
+      <Desktop />
+    </Context.Provider>
+  );
+}
+function Desktop() {
   const { s, path, save } = useDemo(),
     [, , page, ref] = path.split("/"),
     order = s.orders.find((o) => o.ref === ref);
@@ -49,16 +59,18 @@ export default function Admin() {
     <>
       <div className="row">
         <h1>Order desk</h1>
-        <button
-          className="btn dark"
-          onClick={() =>
-            save((d) => {
-              d.fees.paused = !d.fees.paused;
-            })
-          }
-        >
-          {s.fees.paused ? "Resume orders" : "Pause orders"}
-        </button>
+        {isOwner(s) && (
+          <button
+            className="btn dark"
+            onClick={() =>
+              save((d) => {
+                d.fees.paused = !d.fees.paused;
+              })
+            }
+          >
+            {s.fees.paused ? "Resume orders" : "Pause orders"}
+          </button>
+        )}
       </div>
       <p>
         Beta · Orders update across tabs in this browser. Settings are
@@ -78,7 +90,7 @@ export default function Admin() {
             </a>
           ))}
       </div>
-      {s.orders[0]?.ref !== s.seen && (
+      {isOwner(s) && s.orders[0] && s.orders[0].ref !== s.seen && (
         <a
           href={"/admin/orders/" + s.orders[0].ref}
           role="status"
@@ -94,10 +106,17 @@ export default function Admin() {
       )}
       <p>
         Signed in as {admin(s)?.name} · {admin(s)?.role}
-        {!isOwner(s) && " · Settings and team are owner only"}
+        {!isOwner(s) &&
+          " · You see only orders assigned to you. The owner assigns orders."}
       </p>
       {ownerOnly.includes(page) && !isOwner(s) ? (
-        <p role="alert">Only the owner can open {page}.</p>
+        <p role="alert">Only the owner can open {label(page)}.</p>
+      ) : ref && !order ? (
+        <p role="alert">
+          {isOwner(s)
+            ? "Order not found."
+            : "This order is not assigned to you."}
+        </p>
       ) : order ? (
         <Detail o={order} />
       ) : page === "completed" ? (
@@ -310,6 +329,7 @@ function Detail({ o }: { o: Order }) {
   const { s, save } = useDemo(),
     [note, set] = useState(""),
     holder = s.riders.find((r) => r.id === o.rider),
+    owner = isOwner(s),
     next = stages[stages.findIndex((t) => t === o.status) + 1];
   function change(fn: (d: State, x: Order) => void) {
     save((d) =>
@@ -329,36 +349,38 @@ function Detail({ o }: { o: Order }) {
         </b>
         {!terminal(o) && (
           <>
-            <label>
-              Assign rider
-              <select
-                value={o.rider}
-                onChange={(e) =>
-                  change((d, x) => operation(d, x, "assign", e.target.value))
-                }
-              >
-                <option disabled value="">
-                  Select rider
-                </option>
-                {[true, false].map((team) => (
-                  <optgroup
-                    key={String(team)}
-                    label={team ? "Late Bite team" : "Drivers"}
-                  >
-                    {s.riders
-                      .filter((r) => !!r.admin === team)
-                      .map((r) => (
-                        <option key={r.id} value={r.id} disabled={!r.active}>
-                          {r.name}
-                          {r.admin === s.user ? " (me)" : ""}
-                          {!r.active ? " · Inactive" : ""}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            {holder?.admin !== s.user && (
+            {owner && (
+              <label>
+                Assign rider
+                <select
+                  value={o.rider}
+                  onChange={(e) =>
+                    change((d, x) => operation(d, x, "assign", e.target.value))
+                  }
+                >
+                  <option disabled value="">
+                    Select rider
+                  </option>
+                  {[true, false].map((team) => (
+                    <optgroup
+                      key={String(team)}
+                      label={team ? "Late Bite team" : "Drivers"}
+                    >
+                      {s.riders
+                        .filter((r) => !!r.admin === team)
+                        .map((r) => (
+                          <option key={r.id} value={r.id} disabled={!r.active}>
+                            {r.name}
+                            {r.admin === s.user ? " (me)" : ""}
+                            {!r.active ? " · Inactive" : ""}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            )}
+            {owner && holder?.admin !== s.user && (
               <button
                 className="btn dark"
                 onClick={() =>
@@ -405,7 +427,7 @@ function Detail({ o }: { o: Order }) {
               </button>
             )}
             <label>
-              Issue or cancellation reason
+              {owner ? "Issue or cancellation reason" : "Issue note"}
               <input
                 maxLength={180}
                 value={note}
@@ -422,56 +444,60 @@ function Detail({ o }: { o: Order }) {
             >
               Record issue
             </button>
-            <button
-              className="btn"
-              onClick={() => {
-                if (confirm("Cancel this order?"))
-                  change((d, x) => operation(d, x, "cancel", note));
-              }}
-            >
-              Cancel order
-            </button>
+            {owner && (
+              <button
+                className="btn"
+                onClick={() => {
+                  if (confirm("Cancel this order?"))
+                    change((d, x) => operation(d, x, "cancel", note));
+                }}
+              >
+                Cancel order
+              </button>
+            )}
           </>
         )}
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            change((d, x) => {
-              const amount = Math.round(+String(f.get("amount")) * 100),
-                state = f.get("state") as Order["refund"]["state"];
-              if (
-                amount > x.total ||
-                amount < 0 ||
-                (state !== "None" && !amount)
-              )
-                throw Error("Check refund amount.");
-              x.refund = { amount: state === "None" ? 0 : amount, state };
-            });
-          }}
-        >
-          <label>
-            Refund record
-            <select name="state" defaultValue={o.refund.state}>
-              {["None", "Pending", "Completed", "Failed"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Amount (R)
-            <input
-              type="number"
-              step=".01"
-              min="0"
-              max={o.total / 100}
-              name="amount"
-              defaultValue={o.refund.amount / 100}
-            />
-          </label>
-          <button className="btn">Record only · No transfer</button>
-        </form>
+        {owner && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              change((d, x) => {
+                const amount = Math.round(+String(f.get("amount")) * 100),
+                  state = f.get("state") as Order["refund"]["state"];
+                if (
+                  amount > x.total ||
+                  amount < 0 ||
+                  (state !== "None" && !amount)
+                )
+                  throw Error("Check refund amount.");
+                x.refund = { amount: state === "None" ? 0 : amount, state };
+              });
+            }}
+          >
+            <label>
+              Refund record
+              <select name="state" defaultValue={o.refund.state}>
+                {["None", "Pending", "Completed", "Failed"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Amount (R)
+              <input
+                type="number"
+                step=".01"
+                min="0"
+                max={o.total / 100}
+                name="amount"
+                defaultValue={o.refund.amount / 100}
+              />
+            </label>
+            <button className="btn">Record only · No transfer</button>
+          </form>
+        )}
       </section>
     </div>
   );
@@ -977,7 +1003,7 @@ function Desk({ only }: { only?: string }) {
     [filter, set] = useState(only || "Active"),
     mine = s.riders.find((r) => r.admin && r.admin === s.user)?.id;
   const active = s.orders.filter((o) => !terminal(o));
-  const groups: Record<string, Order[]> = {
+  const all: Record<string, Order[]> = {
     Active: active,
     New: active.filter((o) => o.status === "Received"),
     Unassigned: active.filter(
@@ -990,13 +1016,20 @@ function Desk({ only }: { only?: string }) {
         String(b.deliveredAt).localeCompare(String(a.deliveredAt)),
       ),
   };
+  // Staff work only on their own deliveries.
+  const groups = isOwner(s)
+    ? all
+    : { "Assigned to me": all["Assigned to me"], Completed: all.Completed };
+  const shown = groups[filter as keyof typeof groups]
+    ? filter
+    : "Assigned to me";
   return (
     <section>
       <div className="counts">
         {Object.entries(groups).map(([name, rows]) => (
           <button
             key={name}
-            aria-pressed={filter === name}
+            aria-pressed={shown === name}
             onClick={() => set(name)}
           >
             <span>{name}</span>
@@ -1005,20 +1038,20 @@ function Desk({ only }: { only?: string }) {
         ))}
       </div>
       <div className="row stripe">
-        <h2>{filter} orders</h2>
-        <a href="/admin/orders">All orders & CSV →</a>
+        <h2>{shown} orders</h2>
+        {isOwner(s) && <a href="/admin/orders">All orders & CSV →</a>}
       </div>
-      {!groups[filter].length && (
+      {!groups[shown].length && (
         <p>
-          No {filter.toLowerCase()} orders. New orders appear here
-          automatically.
+          No {shown.toLowerCase()} orders. New orders appear here automatically.
         </p>
       )}
-      {groups[filter].map((o) => (
+      {groups[shown].map((o) => (
         <article className="ticket" key={o.ref}>
           <div>
+            <b className="ref">Order {o.ref}</b>
             <small>
-              {o.ref} · {hm(o.time)} SAST {o.priority && " · Priority"}
+              {hm(o.time)} SAST {o.priority && " · Priority"}
             </small>
             <h3>{o.person.name}</h3>
             <p>{locationName(o.stop)} · Entrance</p>

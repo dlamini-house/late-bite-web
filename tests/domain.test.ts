@@ -220,17 +220,27 @@ test("real menus keep exact prices, drink choices and missing prices", () => {
   assert.equal(evaluate(s).quote.base, 3000);
 });
 
-import { canComplete, whereabouts } from "../lib/domain";
-test("staff take orders, only the assignee completes, customer sees where it is", () => {
+import { canComplete, whereabouts, scope, admin } from "../lib/domain";
+test("only the owner assigns, staff see and complete only their own orders", () => {
   const s = ready();
   begin(s, evaluate(s).quote, "ref");
   simulator.finish(s, "ref", "Paid");
   const o = s.orders[0];
-  s.user = "a1"; // Sipho, staff
+  s.user = "a1"; // Sipho Ops, staff
+  assert.throws(() => operation(s, o, "assign", "me"), /Only the owner/);
+  assert.throws(() => operation(s, o, "advance"), /not assigned to you/);
+  assert.equal(scope(s).orders.length, 0);
+  s.user = "owner"; // Cwenga Sokupa
+  assert.equal(admin(s)?.name, "Cwenga Sokupa");
   operation(s, o, "advance");
-  operation(s, o, "assign", "me");
-  assert.equal(s.riders.find((r) => r.id === o.rider)?.admin, "a1");
-  assert.match(o.events.at(-1)!.text, /Assigned to Sipho Ops/);
+  operation(s, o, "assign", "d4");
+  assert.match(o.events.at(-1)!.text, /Assigned to Sipho Ops by Cwenga Sokupa/);
+  s.user = "a1";
+  assert.deepEqual(
+    scope(s).orders.map((x) => x.ref),
+    ["ref"],
+  );
+  assert.throws(() => operation(s, o, "cancel", "no"), /Only the owner/);
   operation(s, o, "advance");
   assert.match(whereabouts(o, s.riders[4]), /collecting at Late Bite snacks/);
   operation(s, o, "advance");
@@ -240,14 +250,23 @@ test("staff take orders, only the assignee completes, customer sees where it is"
   s.user = "owner";
   assert.equal(canComplete(s, o), false);
   assert.throws(() => operation(s, o, "complete"), /Only the person assigned/);
-  // Cwenga reassigns it to himself and completes it.
-  operation(s, o, "assign", "d3");
-  assert.ok(canComplete(s, o));
+  s.user = "a1";
   operation(s, o, "complete");
   assert.equal(o.status, "Delivered");
-  assert.equal(o.deliveredBy, "Cwenga");
+  assert.equal(o.deliveredBy, "Sipho Ops");
   assert.ok(o.deliveredAt);
   // A customer is never an admin and cannot complete.
   s.user = "u0";
   assert.equal(canComplete(s, o), false);
+});
+
+import { nextRef } from "../lib/domain";
+test("order numbers are short, sequential and unique", () => {
+  const s = ready();
+  const first = nextRef(s);
+  assert.match(first, /^LB-\d{4}$/);
+  begin(s, evaluate(s).quote, first);
+  const second = nextRef(s);
+  assert.equal(+second.slice(3), +first.slice(3) + 1);
+  assert.equal(new Set(s.attempts.map((a) => a.ref)).size, s.attempts.length);
 });

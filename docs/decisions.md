@@ -14,7 +14,7 @@ KFC Brixton and McDonald's Auckland Park menus come from Late Bite's supplied pr
 
 Customers sign in with email and password, register with a required residence, and recover access through a simulated inbox link that expires after 30 minutes and works once. Admin users have an owner or staff role. Staff cannot open Settings or Team. The storage key moved to late-bite-v2 so earlier saved demos start fresh. All of this is browser-only simulation and is not authentication.
 
-The owner is Cwenga. Admin users get linked driver records so the owner and staff can take deliveries themselves. Only the assignee can mark an order delivered; the owner does so for drivers without logins (AGENTS.md excludes rider accounts). "Where the rider is" is derived from the stage, because live GPS is outside the signed scope.
+The owner is Cwenga Sokupa. Only the owner assigns orders. Staff see only orders assigned to them, cannot assign or cancel, and cannot open Drivers, Slots, Settings, Customers or Team. Admin users get linked driver records so the owner and staff can take deliveries. Order numbers are sequential (LB-1041 upward); in this browser-only demo two tabs checking out at the same instant could race, which a server sequence would prevent. Only the assignee can mark an order delivered; the owner does so for drivers without logins (AGENTS.md excludes rider accounts). "Where the rider is" is derived from the stage, because live GPS is outside the signed scope.
 
 ## Architecture and limitations
 
