@@ -13,7 +13,21 @@ Open http://localhost:3000. No keys required. The optional NEXT_TELEMETRY_DISABL
 
 ## Beta walkthrough
 
-Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, PIN 2210). The other sample customers use the same test PIN. Each customer keeps a separate bag. Choose the Owner portal link to open /admin in another tab of this browser. Choose Late Bite Owner (owner@example.com, PIN 0600). These publicly displayed test credentials simulate role selection. They provide no security.
+Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, password student2027). The other sample customers use the same password. Each customer keeps a separate bag. New customers can create an account at /register, which asks for a residence, and reset a password at /forgot-password. The reset link appears in an on-screen demo inbox and works once within 30 minutes. No email is sent.
+
+Choose the Owner portal link to open /admin in another tab of this browser. Sign in as the owner, Cwenga Sokupa (owner@example.com, password owner2027) or the staff user Sipho Ops (ops@example.com, password staff2027). Staff see only orders assigned to them and the catalogue tabs. They cannot assign or cancel orders, or open Drivers, Slots, Settings, Customers or Team. The owner can add admin users under Team, switch customers off under Customers, and add or edit stores, drivers, menu items, prices and drink choices.
+
+## Delivery flow
+
+Only the owner assigns orders, to any driver or team member, or to himself with Assign to me. Each admin user has a linked driver record. Every order gets a short sequential number (LB-1041, LB-1042, ...) shown to the customer, on tickets, receipts and in the CSV. The order moves Received → Preparing → Collecting → On the way (recorded as the pickup time) → Outside → Delivered. Only the person assigned can mark it delivered. The owner marks it delivered for drivers who have no login. Completed lists delivered orders with who delivered them and when. Customers see who has their order, when it was picked up, a stage-based location (for example "collecting at KFC Brixton" or "on the way to your residence") and their in-progress, completed and cancelled orders. Live GPS tracking is out of scope for the MVP. The demo clock does not tick, so every event in one session shows the same time.
+
+Passwords are stored in the browser as a non-cryptographic demo hash. These publicly displayed test credentials simulate accounts and roles. They provide no security.
+
+## Menus
+
+KFC Brixton and McDonald's Auckland Park use the price lists Late Bite supplied on 11 December 2026 (lib/menus.ts). Prices are copied exactly. Where a price is missing or cut off on the list, the item or option shows Price TBC and cannot be ordered until the owner enters a price. Admin Menu has a Missing prices filter. KFC meals ask for a drink: Coke Zero is free and Coke, Fanta or Sprite adds R3,50. Stack House, Slice Society, Braai Corner and Wok After Dark remain fictional sample outlets. Partner status and brand-use permission are not confirmed.
+
+Delivery is R25 for slots before midnight and R30 from midnight. Priority Delivery adds R45 on top.
 
 Keep the test clock at 22:10 SAST. Pick menu items and a residence, confirm checkout, then choose Place test order. Paystack is disconnected. The owner sees a new ticket, accepts it, assigns a rider and moves it through delivery. Keep the customer receipt open to see the updates. The owner can manage exceptions, stock, timing, fees, riders and CSV exports. Reset demo restores sample data.
 
