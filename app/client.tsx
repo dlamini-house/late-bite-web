@@ -48,6 +48,8 @@ import {
   MenuItem,
   drinkChoices,
   Quote,
+  whereabouts,
+  terminal,
   begin,
   simulator,
   Order,
@@ -979,17 +981,40 @@ export function Receipt({ o }: { o: Order }) {
       </p>
       <div aria-live="polite" className="tracking">
         <b>
-          {o.status === "Cancelled"
-            ? "Cancelled · " + o.reason
-            : [
-                "Order received. Waiting for acceptance.",
-                "Your food is being prepared.",
-                "Your rider is collecting your order.",
-                "Your order is on the way.",
-                "Meet your rider at the building entrance.",
-                "Delivery complete.",
-              ][index]}
+          {
+            [
+              "Order received. Waiting for acceptance.",
+              "Your food is being prepared.",
+              "Your rider is collecting your order.",
+              "Your order is on the way.",
+              "Meet your rider at the building entrance.",
+              "Delivery complete.",
+            ][index]
+          }
         </b>
+        <p className="where">
+          <MapPin size={20} aria-hidden /> {whereabouts(o, rider)}
+        </p>
+        <dl className="facts">
+          {[
+            [
+              "Assigned to",
+              rider ? rider.name + clock(o.assignedAt) : "Not yet",
+            ],
+            ["Picked up", o.pickedUp ? clock(o.pickedUp).slice(3) : "Not yet"],
+            [
+              "Delivered",
+              o.deliveredAt
+                ? clock(o.deliveredAt).slice(3) + " by " + o.deliveredBy
+                : "Not yet",
+            ],
+          ].map(([k, v]) => (
+            <div key={k} className="fact">
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
         {index >= 0 && (
           <ol>
             {stages.map((t, i) => (
@@ -1004,7 +1029,6 @@ export function Receipt({ o }: { o: Order }) {
             ))}
           </ol>
         )}
-        {rider && <p>Rider · {rider.name}</p>}
       </div>
       <h3>Activity</h3>
       {o.events.map((e, i) => (
@@ -1034,6 +1058,15 @@ export function Receipt({ o }: { o: Order }) {
   );
 }
 
+const clock = (at?: string) =>
+  at
+    ? " · " +
+      new Date(at).toLocaleTimeString("en-GB", {
+        timeZone: "Africa/Johannesburg",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
 export function History({
   id,
   admin = false,
@@ -1042,23 +1075,50 @@ export function History({
   admin?: boolean;
 }) {
   const { s } = useDemo(),
-    orders = s.orders.filter((o) => o.person.id === id);
+    orders = s.orders.filter((o) => o.person.id === id),
+    groups: [string, typeof orders][] = [
+      ["In progress", orders.filter((o) => !terminal(o))],
+      ["Completed", orders.filter((o) => o.status === "Delivered")],
+      ["Previous · cancelled", orders.filter((o) => o.status === "Cancelled")],
+    ];
   return (
     <section>
       {!orders.length && <p>No orders yet.</p>}
-      {orders.map((o) => (
-        <a
-          key={o.ref}
-          className="row product"
-          href={(admin ? "/admin" : "") + "/orders/" + o.ref}
-        >
-          <b>
-            {o.ref} · {o.status}
-          </b>
-          {dated(o.night, o.time)} · {money(o.total)}
-          <ArrowRight />
-        </a>
-      ))}
+      {groups.map(
+        ([title, list]) =>
+          orders.length > 0 && (
+            <section key={title}>
+              <h2 className="stripe">
+                {title} ({list.length})
+              </h2>
+              {!list.length && <p>None.</p>}
+              {list.map((o) => (
+                <a
+                  key={o.ref}
+                  className="row product"
+                  href={(admin ? "/admin" : "") + "/orders/" + o.ref}
+                >
+                  <span>
+                    <b>
+                      {o.ref} · {o.status}
+                    </b>
+                    <br />
+                    <small>
+                      {whereabouts(
+                        o,
+                        s.riders.find((r) => r.id === o.rider),
+                      )}
+                    </small>
+                  </span>
+                  <span>
+                    {dated(o.night, o.time)} · {money(o.total)}
+                  </span>
+                  <ArrowRight />
+                </a>
+              ))}
+            </section>
+          ),
+      )}
     </section>
   );
 }

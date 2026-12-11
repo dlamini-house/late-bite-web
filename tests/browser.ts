@@ -30,7 +30,7 @@ async function main() {
     await p.waitForURL("**/order");
     const owner = await p.context().newPage();
     await owner.goto(baseURL + "/admin");
-    await owner.getByText("Late Bite Owner", { exact: true }).click();
+    await owner.getByText("Cwenga", { exact: true }).click();
     await owner.getByRole("button", { name: "Sign in", exact: true }).click();
     await owner.getByText("Order desk").waitFor();
     for (const width of [1440, 768, 390, 360]) {
@@ -94,12 +94,55 @@ async function main() {
 
     const ref = url.split("/").pop()!;
     await owner.getByRole("status").filter({ hasText: ref }).click();
+    const shot = (page: typeof p, name: string) =>
+      page.screenshot({
+        path: "test-results/flow-" + name + ".png",
+        fullPage: true,
+      });
+    await p.setViewportSize({ width: 390, height: 900 });
+    await shot(p, "1-customer-received");
+    await owner.setViewportSize({ width: 1280, height: 900 });
     await owner.getByText("Accept & prepare").click();
     await p.getByText("Your food is being prepared.").waitFor();
-    await owner.getByLabel("Assign rider").selectOption("d0");
-    for (const stage of ["Collecting", "On the way", "Outside", "Delivered"])
-      await owner.getByText("Move to " + stage).click();
+    // Sipho (staff) signs in and takes the order himself.
+    const sipho = await context.newPage();
+    sipho.setDefaultTimeout(20000);
+    await sipho.setViewportSize({ width: 1280, height: 900 });
+    await sipho.goto(baseURL + "/admin/orders/" + ref);
+    await sipho.getByText("Sipho Ops", { exact: true }).click();
+    await sipho.getByRole("button", { name: "Sign in", exact: true }).click();
+    await sipho.getByText("Assign to me").click();
+    await sipho.getByText(/Assigned to Sipho Ops · \d\d:\d\d/).waitFor();
+    await shot(sipho, "2-staff-assigns-self");
+    await p.getByText(/Sipho Ops · \d\d:\d\d/).waitFor();
+    await sipho.getByText("Move to Collecting").click();
+    await p.getByText(/Sipho Ops is collecting at/).waitFor();
+    await shot(p, "3-customer-collecting");
+    await sipho.getByText("Picked up · Move to On the way").click();
+    await p.getByText(/picked up your order and is on the way to/).waitFor();
+    await shot(p, "4-customer-on-the-way");
+    await sipho.getByText("Move to Outside").click();
+    await p.getByText(/is outside the/).waitFor();
+    // Cwenga cannot complete Sipho's delivery.
+    await owner.reload();
+    await owner
+      .getByText("Waiting for Sipho Ops to mark this order delivered.")
+      .waitFor();
+    await shot(owner, "5-owner-waits-for-assignee");
+    await sipho.getByText("Mark delivered · Complete").click();
     await p.getByText("Delivery complete.").waitFor();
+    await p
+      .getByText(/by Sipho Ops/)
+      .first()
+      .waitFor();
+    await shot(p, "6-customer-delivered");
+    await owner.goto(baseURL + "/admin/completed");
+    await owner.getByText(ref).first().waitFor();
+    await shot(owner, "7-admin-completed-orders");
+    await visit("/account/orders");
+    await p.getByText(/Completed \(\d+\)/).waitFor();
+    await shot(p, "8-customer-my-orders");
+    await sipho.close();
     await owner.goto(baseURL + "/admin/orders");
     const dl = owner.waitForEvent("download");
     await owner.getByText("Export CSV").click();

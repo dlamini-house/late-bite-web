@@ -6,7 +6,8 @@ export type Residence = RestaurantBranch & {
   campus: boolean;
   verify: boolean;
 };
-export type Rider = RestaurantBranch & { phone: string };
+// A rider linked to an admin user (admin = that user's id) can mark their own deliveries complete.
+export type Rider = RestaurantBranch & { phone: string; admin?: string };
 export type MenuCategory = string;
 // tbc marks a price missing from the source list: shown, never orderable until the owner sets it.
 export type ItemOption = { name: string; extra: number; tbc?: boolean };
@@ -116,6 +117,10 @@ export type Order = Quote & {
   refund: RefundRecord;
   reason: string;
   issue: string;
+  assignedAt?: string;
+  pickedUp?: string;
+  deliveredAt?: string;
+  deliveredBy?: string;
 };
 export type PaymentAttempt = {
   ref: string;
@@ -390,29 +395,94 @@ export const simulator: PaymentAdapter = {
 };
 export const terminal = (o: Order) =>
   ["Delivered", "Cancelled"].includes(o.status);
+// The person who holds a delivery completes it. The owner completes for drivers who have no login.
+export function canComplete(s: State, o: Order) {
+  const me = admin(s),
+    rider = s.riders.find((r) => r.id === o.rider);
+  if (!me || !rider || terminal(o)) return false;
+  if (!["Collecting", "On the way", "Outside"].includes(o.status)) return false;
+  return rider.admin ? rider.admin === me.id : me.role === "owner";
+}
+// Where the order is, from its stage. Live GPS is out of scope for the MVP.
+export function whereabouts(o: Order, rider?: Rider) {
+  const who = rider?.name || "Your rider",
+    outlets = [...new Set(o.lines.map((l) => l.outlet))].join(" and "),
+    stop = locationName(o.stop);
+  return (
+    {
+      Received: "Waiting for Late Bite to accept your order.",
+      Preparing: "Late Bite is placing your order at " + outlets + ".",
+      Collecting: who + " is collecting at " + outlets + ".",
+      "On the way":
+        who + " has picked up your order and is on the way to " + stop + ".",
+      Outside: who + " is outside the " + stop + " entrance.",
+      Delivered: "Delivered to the " + stop + " entrance.",
+      Cancelled: "Cancelled · " + o.reason,
+    } as Record<Order["status"], string>
+  )[o.status];
+}
+export function riderFor(s: State, adminId: string) {
+  let rider = s.riders.find((r) => r.admin === adminId);
+  const a = s.admins.find((x) => x.id === adminId);
+  if (!a) throw Error("Choose an admin user.");
+  if (!rider) {
+    rider = {
+      id: "d-" + adminId,
+      name: a.name,
+      phone: "",
+      active: true,
+      admin: adminId,
+    };
+    s.riders.push(rider);
+  }
+  if (!rider.active) throw Error(a.name + " is switched off as a driver.");
+  return rider;
+}
 export function operation(
   s: State,
   o: Order,
-  action: "assign" | "advance" | "cancel" | "issue",
+  action: "assign" | "advance" | "complete" | "cancel" | "issue",
   value = "",
 ) {
   if (terminal(o) || o.payment !== "Paid") throw Error("Order is closed.");
+  const by = admin(s)?.name;
   let text = "";
   if (action === "assign") {
-    const rider = s.riders.find((r) => r.active && r.id === value);
+    const rider =
+      value === "me"
+        ? riderFor(s, s.user)
+        : s.riders.find((r) => r.active && r.id === value);
     if (!rider) throw Error("Choose an active rider.");
-    o.rider = value;
-    text = "Assigned to " + rider.name;
+    o.rider = rider.id;
+    o.assignedAt = now(s);
+    text =
+      "Assigned to " +
+      rider.name +
+      (by && by !== rider.name ? " by " + by : "");
   }
-  if (action === "advance") {
-    const next = stages[stages.findIndex((x) => x === o.status) + 1];
+  if (action === "advance" || action === "complete") {
+    const next =
+      action === "complete"
+        ? "Delivered"
+        : stages[stages.findIndex((x) => x === o.status) + 1];
     if (
       next !== "Preparing" &&
       !s.riders.some((r) => r.active && r.id === o.rider)
     )
       throw Error("Assign an active rider first.");
+    if (next === "Delivered" && !canComplete(s, o))
+      throw Error("Only the person assigned can mark this order delivered.");
     o.status = next;
     text = next;
+    if (next === "On the way") {
+      o.pickedUp = now(s);
+      text = "Picked up · On the way";
+    }
+    if (next === "Delivered") {
+      o.deliveredAt = now(s);
+      o.deliveredBy = s.riders.find((r) => r.id === o.rider)?.name;
+      text = "Delivered" + (o.deliveredBy ? " by " + o.deliveredBy : "");
+    }
   }
   if (action === "cancel" || action === "issue") {
     if (!value.trim()) throw Error("Enter a reason.");
@@ -466,7 +536,7 @@ export function seed(): State {
     clock: 1330,
     people,
     admins: [
-      ["owner", "Late Bite Owner", ownerEmail, "owner", ownerPassword],
+      ["owner", "Cwenga", ownerEmail, "owner", ownerPassword],
       ["a1", "Sipho Ops", "ops@example.com", "staff", staffPassword],
     ].map(([id, name, email, role, password]) => ({
       id,
@@ -488,12 +558,15 @@ export function seed(): State {
       .concat(structuredClone(realRestaurants)),
     items: [],
     residences: structuredClone(stops),
-    riders: ["Zola M.", "Thabo N.", "Kim S.", "Owner"].map((name, i) => ({
-      name,
-      id: "d" + i,
-      phone: "082000001" + i,
-      active: i !== 2,
-    })),
+    riders: ["Zola M.", "Thabo N.", "Kim S.", "Cwenga", "Sipho Ops"].map(
+      (name, i) => ({
+        name,
+        id: "d" + i,
+        phone: "082000001" + i,
+        active: i !== 2,
+        ...(i === 3 ? { admin: "owner" } : i === 4 ? { admin: "a1" } : {}),
+      }),
+    ),
     slots: Array.from({ length: 15 }, (_, i) => ({
       id: "t" + i,
       time: 1350 + i * 30,
@@ -631,7 +704,8 @@ export function seed(): State {
   );
   s.items.push(...realItems());
   for (const [i, ids] of [[11], [1, 5], [7], [9], [12], [2]].entries()) {
-    s.user = i === 0 ? "u0" : i % 2 ? "u1" : "u2";
+    // Lwazi gets a delivered, an in-progress and a cancelled order to show every list.
+    s.user = i < 3 ? "u0" : i % 2 ? "u1" : "u2";
     profile(s).residence = "r" + i;
     s.priority = i === 1;
     s.chosen = "t" + (i + 2);
@@ -645,7 +719,9 @@ export function seed(): State {
     begin(s, evaluate(s).quote, ref);
     if (i === 5) continue;
     simulator.finish(s, ref, i === 4 ? "Failed" : "Paid");
-    const o = s.orders[0];
+    const o = s.orders[0],
+      customer = s.user;
+    s.user = "owner";
     if (i === 0 || i === 1) {
       operation(s, o, "assign", "d0");
       for (let j = 0; j < (i ? 2 : 5); j++) operation(s, o, "advance");
@@ -654,6 +730,7 @@ export function seed(): State {
       operation(s, o, "cancel", "Outlet closed");
       o.refund = { state: "Completed", amount: o.total };
     }
+    s.user = customer;
   }
   s.user = "u0";
   profile(s).residence = "r0";

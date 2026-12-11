@@ -17,6 +17,10 @@ Open /sign-in and choose Lwazi Mokoena (lwazi@example.com, password student2027)
 
 Choose the Owner portal link to open /admin in another tab of this browser. Sign in as Late Bite Owner (owner@example.com, password owner2027) or the staff user Sipho Ops (ops@example.com, password staff2027). Staff cannot open Settings or Team. The owner can add admin users under Team, switch customers off under Customers, and add or edit stores, drivers, menu items, prices and drink choices.
 
+## Delivery flow
+
+Owner and staff can assign an order to any driver or team member, or choose Assign to me. Each admin user has a linked driver record. The order moves Received → Preparing → Collecting → On the way (recorded as the pickup time) → Outside → Delivered. Only the person assigned can mark it delivered. The owner marks it delivered for drivers who have no login. Completed lists delivered orders with who delivered them and when. Customers see who has their order, when it was picked up, a stage-based location (for example "collecting at KFC Brixton" or "on the way to your residence") and their in-progress, completed and cancelled orders. Live GPS tracking is out of scope for the MVP. The demo clock does not tick, so every event in one session shows the same time.
+
 Passwords are stored in the browser as a non-cryptographic demo hash. These publicly displayed test credentials simulate accounts and roles. They provide no security.
 
 ## Menus

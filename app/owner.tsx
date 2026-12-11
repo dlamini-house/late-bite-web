@@ -23,9 +23,11 @@ import {
   demoHash,
   passwordProblem,
   priceMissing,
+  canComplete,
 } from "../lib/domain";
 const pages = [
   "orders",
+  "completed",
   "riders",
   "restaurants",
   "menu",
@@ -98,6 +100,8 @@ export default function Admin() {
         <p role="alert">Only the owner can open {page}.</p>
       ) : order ? (
         <Detail o={order} />
+      ) : page === "completed" ? (
+        <Desk only="Completed" />
       ) : !page || page === "orders" ? (
         page ? (
           <Queue />
@@ -304,7 +308,9 @@ function Queue() {
 }
 function Detail({ o }: { o: Order }) {
   const { s, save } = useDemo(),
-    [note, set] = useState("");
+    [note, set] = useState(""),
+    holder = s.riders.find((r) => r.id === o.rider),
+    next = stages[stages.findIndex((t) => t === o.status) + 1];
   function change(fn: (d: State, x: Order) => void) {
     save((d) =>
       fn(
@@ -334,23 +340,70 @@ function Detail({ o }: { o: Order }) {
                 <option disabled value="">
                   Select rider
                 </option>
-                {s.riders.map((r) => (
-                  <option key={r.id} value={r.id} disabled={!r.active}>
-                    {r.name}
-                    {!r.active ? " · Inactive" : ""}
-                  </option>
+                {[true, false].map((team) => (
+                  <optgroup
+                    key={String(team)}
+                    label={team ? "Late Bite team" : "Drivers"}
+                  >
+                    {s.riders
+                      .filter((r) => !!r.admin === team)
+                      .map((r) => (
+                        <option key={r.id} value={r.id} disabled={!r.active}>
+                          {r.name}
+                          {r.admin === s.user ? " (me)" : ""}
+                          {!r.active ? " · Inactive" : ""}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
-            <button
-              className="btn primary"
-              onClick={() => change((d, x) => operation(d, x, "advance"))}
-            >
-              {o.status === "Received"
-                ? "Accept & prepare"
-                : "Move to " +
-                  stages[stages.findIndex((t) => t === o.status) + 1]}
-            </button>
+            {holder?.admin !== s.user && (
+              <button
+                className="btn dark"
+                onClick={() =>
+                  change((d, x) => operation(d, x, "assign", "me"))
+                }
+              >
+                Assign to me
+              </button>
+            )}
+            <p>
+              Assigned to {holder?.name || "nobody yet"}
+              {o.assignedAt &&
+                " · " +
+                  new Date(o.assignedAt).toLocaleTimeString("en-GB", {
+                    timeZone: "Africa/Johannesburg",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+            </p>
+            {next === "Delivered" && !canComplete(s, o) ? (
+              <p role="status">
+                Waiting for {holder?.name} to mark this order delivered.
+              </p>
+            ) : (
+              <button
+                className="btn primary"
+                onClick={() => change((d, x) => operation(d, x, "advance"))}
+              >
+                {o.status === "Received"
+                  ? "Accept & prepare"
+                  : next === "On the way"
+                    ? "Picked up · Move to On the way"
+                    : next === "Delivered"
+                      ? "Mark delivered · Complete"
+                      : "Move to " + next}
+              </button>
+            )}
+            {next !== "Delivered" && canComplete(s, o) && (
+              <button
+                className="btn"
+                onClick={() => change((d, x) => operation(d, x, "complete"))}
+              >
+                Mark delivered now
+              </button>
+            )}
             <label>
               Issue or cancellation reason
               <input
@@ -562,7 +615,13 @@ function Manage({ page }: { page: string }) {
                   );
                 upsert(d.slots, { id, active, time, capacity, limit, cutoff });
               } else if (rider)
-                upsert(d.riders, { id, active, name, phone: get("phone") });
+                upsert(d.riders, {
+                  id,
+                  active,
+                  name,
+                  phone: get("phone"),
+                  ...(i?.admin ? { admin: i.admin } : {}),
+                });
               else if (res)
                 upsert(d.residences, {
                   id,
@@ -845,27 +904,20 @@ function Manage({ page }: { page: string }) {
                             )
                             .join(" · ")
                         : ""))}
-              {"price" in x &&
-                !!x.drinks?.length && (
-                  <small className="block">
-                    Drinks:{" "}
-                    {x.drinks
-                      ?.map(
-                        (o) =>
-                          o.name +
-                          (o.tbc
-                            ? " TBC"
-                            : o.extra
-                              ? " +" + money(o.extra)
-                              : ""),
-                      )
-                      .join(" · ")}
-                  </small>
-                )}
+              {"price" in x && !!x.drinks?.length && (
+                <small className="block">
+                  Drinks:{" "}
+                  {x.drinks
+                    ?.map(
+                      (o) =>
+                        o.name +
+                        (o.tbc ? " TBC" : o.extra ? " +" + money(o.extra) : ""),
+                    )
+                    .join(" · ")}
+                </small>
+              )}
               {"price" in x && priceMissing(x) && (
-                <strong className="block">
-                  Missing price · not orderable
-                </strong>
+                <strong className="block">Missing price · not orderable</strong>
               )}
               {"phone" in x && " · " + x.phone}
               {!x.active && (
@@ -920,9 +972,10 @@ function Manage({ page }: { page: string }) {
   );
 }
 
-function Desk() {
+function Desk({ only }: { only?: string }) {
   const { s } = useDemo(),
-    [filter, set] = useState("Active");
+    [filter, set] = useState(only || "Active"),
+    mine = s.riders.find((r) => r.admin && r.admin === s.user)?.id;
   const active = s.orders.filter((o) => !terminal(o));
   const groups: Record<string, Order[]> = {
     Active: active,
@@ -930,7 +983,12 @@ function Desk() {
     Unassigned: active.filter(
       (o) => !s.riders.some((r) => r.active && r.id === o.rider),
     ),
-    Delivered: s.orders.filter((o) => o.status === "Delivered"),
+    "Assigned to me": active.filter((o) => !!mine && o.rider === mine),
+    Completed: s.orders
+      .filter((o) => o.status === "Delivered")
+      .sort((a, b) =>
+        String(b.deliveredAt).localeCompare(String(a.deliveredAt)),
+      ),
   };
   return (
     <section>
@@ -977,6 +1035,13 @@ function Desk() {
             </b>
             <span>
               {s.riders.find((r) => r.id === o.rider)?.name || "Unassigned"}
+              {o.deliveredAt &&
+                " · Delivered " +
+                  new Date(o.deliveredAt).toLocaleTimeString("en-GB", {
+                    timeZone: "Africa/Johannesburg",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
             </span>
             <a className="btn primary" href={"/admin/orders/" + o.ref}>
               {o.status === "Received" ? "Review order" : "View order"} →
@@ -1025,8 +1090,16 @@ function Team() {
                   throw Error("That email is already used.");
                 const problem = passwordProblem(password);
                 if (problem) throw Error(problem);
+                const id = crypto.randomUUID();
+                d.riders.push({
+                  id: "d-" + id,
+                  name: get("name"),
+                  phone: "",
+                  active: true,
+                  admin: id,
+                });
                 d.admins.push({
-                  id: crypto.randomUUID(),
+                  id,
                   name: get("name"),
                   email,
                   role: get("role") as AdminUser["role"],
@@ -1092,6 +1165,8 @@ function Team() {
                   save((d) => {
                     const x = d.admins.find((y) => y.id === a.id)!;
                     x.active = !x.active;
+                    const r = d.riders.find((y) => y.admin === a.id);
+                    if (r) r.active = x.active;
                   })
                 }
               >

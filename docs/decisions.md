@@ -14,6 +14,8 @@ KFC Brixton and McDonald's Auckland Park menus come from Late Bite's supplied pr
 
 Customers sign in with email and password, register with a required residence, and recover access through a simulated inbox link that expires after 30 minutes and works once. Admin users have an owner or staff role. Staff cannot open Settings or Team. The storage key moved to late-bite-v2 so earlier saved demos start fresh. All of this is browser-only simulation and is not authentication.
 
+The owner is Cwenga. Admin users get linked driver records so the owner and staff can take deliveries themselves. Only the assignee can mark an order delivered; the owner does so for drivers without logins (AGENTS.md excludes rider accounts). "Where the rider is" is derived from the stage, because live GPS is outside the signed scope.
+
 ## Architecture and limitations
 
 The Next App Router catch-all loads the client shell, customer routes and owner views. lib/domain.ts holds cents-based pricing, clock, fulfilment transitions, simulator and versioned repository. The browser persists one JSON document. A fresh read guards writes against stale state, and storage events refresh other tabs. This is not transactional locking. Truly simultaneous tabs may race. Other devices and origins are independent. Demo access is visible and editable by anyone using the browser.
